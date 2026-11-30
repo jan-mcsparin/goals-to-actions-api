@@ -399,6 +399,24 @@ def test_a_waiting_step_is_placed_on_a_day(
     assert row_actions(connection, step["id"]) == ["place task"]
 
 
+@pytest.mark.parametrize(
+    "day",
+    [lambda: today(), lambda: next_week() + timedelta(days=2)],
+    ids=["this week", "next week"],
+)
+def test_a_waiting_step_placed_twice_keeps_one_row(
+    tasks_client: TestClient, connection: Connection, day: Any
+) -> None:
+    step = waiting_step(tasks_client)
+    first = place(tasks_client, step["id"], day(), week=this_week())
+
+    again = place(tasks_client, step["id"], day(), week=this_week())
+
+    assert again.status_code == 200, again.text
+    assert again.json() == first.json()
+    assert rows(connection, step["id"]) == [(week_of(day()), day(), True, None)]
+
+
 def test_a_placed_step_shows_on_the_week_and_coming_up(tasks_client: TestClient) -> None:
     on_today = waiting_step(tasks_client)
     later = waiting_step(tasks_client)

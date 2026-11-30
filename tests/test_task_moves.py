@@ -11,10 +11,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Connection, text
 
 from app.weeks import week_of
+from tests.conftest import FixedClock
+from tests.test_any_week import at
 from tests.test_aspirations import add_other_user
 from tests.test_check_off import check_off
 from tests.test_goals import ZONE, create_goal, lifting, today
-from tests.test_tasks import add_task, add_task_for, open_next_week, row_actions, rows
+from tests.test_tasks import add_task, add_task_for, one_off, open_next_week, row_actions, rows
 
 
 @pytest.fixture
@@ -217,12 +219,10 @@ def test_a_placing_made_in_a_week_the_task_has_left_is_refused(
     assert to_bank(tasks_client, task["id"]).status_code == 409
 
 
-def test_a_task_not_in_play_cannot_be_placed(tasks_client: TestClient) -> None:
-    waiting = add_task(tasks_client, dueDate=(today() + timedelta(days=8)).isoformat())
+def test_a_done_task_cannot_be_placed(tasks_client: TestClient) -> None:
     done = add_task(tasks_client)
     check_off(tasks_client, done["id"])
 
-    assert place(tasks_client, waiting["id"], today()).status_code == 409
     assert place(tasks_client, done["id"], today()).status_code == 409
 
 
@@ -363,3 +363,140 @@ def test_a_done_task_cannot_be_dropped(tasks_client: TestClient, connection: Con
     assert drop(tasks_client, task["id"]).status_code == 409
     theirs = str(add_task_for(connection, add_other_user(connection)))
     assert drop(tasks_client, theirs).status_code == 404
+
+
+# A waiting task: no row yet (spec `place-waiting`)
+
+
+def waiting_step(client: TestClient, goal_id: str | None = None) -> Any:
+    step = add_task(client, title="Book the movers", goalId=goal_id or one_off(client)["id"])
+    assert step["week"] is None
+    return step
+
+
+@pytest.mark.parametrize(
+    "day",
+    [
+        lambda: today(),
+        lambda: last_day_this_week(),
+        lambda: next_week() + timedelta(days=2),
+        lambda: this_week() + timedelta(weeks=5, days=2),
+    ],
+    ids=["today", "later this week", "next week before it opens", "five weeks out"],
+)
+def test_a_waiting_step_is_placed_on_a_day(
+    tasks_client: TestClient, connection: Connection, day: Any
+) -> None:
+    step = waiting_step(tasks_client)
+
+    response = place(tasks_client, step["id"], day(), week=this_week())
+
+    assert response.status_code == 200, response.text
+    placed = response.json()
+    assert (placed["week"], placed["plannedDay"]) == (week_of(day()).isoformat(), day().isoformat())
+    assert placed["placedByHand"] is True
+    assert rows(connection, step["id"]) == [(week_of(day()), day(), True, None)]
+    assert row_actions(connection, step["id"]) == ["place task"]
+
+
+@pytest.mark.parametrize(
+    "day",
+    [lambda: today(), lambda: next_week() + timedelta(days=2)],
+    ids=["this week", "next week"],
+)
+def test_a_waiting_step_placed_twice_keeps_one_row(
+    tasks_client: TestClient, connection: Connection, day: Any
+) -> None:
+    step = waiting_step(tasks_client)
+    first = place(tasks_client, step["id"], day(), week=this_week())
+
+    again = place(tasks_client, step["id"], day(), week=this_week())
+
+    assert again.status_code == 200, again.text
+    assert again.json() == first.json()
+    assert rows(connection, step["id"]) == [(week_of(day()), day(), True, None)]
+
+
+def test_a_placed_step_shows_on_the_week_and_coming_up(tasks_client: TestClient) -> None:
+    on_today = waiting_step(tasks_client)
+    later = waiting_step(tasks_client)
+    place(tasks_client, on_today["id"], today())
+    place(tasks_client, later["id"], DECEMBER_DAY, week=this_week())
+
+    assert on_today["id"] in [task["id"] for task in week_read(tasks_client)["tasks"]]
+    weeks = tasks_client.get("/api/coming-up").json()["weeks"]
+    december = next(shown for shown in weeks if shown["week"] == "2026-12-07")
+    assert later["id"] in [task["id"] for task in december["tasks"]]
+
+
+def test_a_step_placed_under_a_paused_goal_is_set_aside_until_it_resumes(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    goal = one_off(tasks_client)
+    step = waiting_step(tasks_client, goal["id"])
+    assert tasks_client.post(f"/api/goals/{goal['id']}/pause").is_success
+
+    response = place(tasks_client, step["id"], last_day_this_week())
+
+    assert response.status_code == 200, response.text
+    assert rows(connection, step["id"]) == [(this_week(), last_day_this_week(), True, "set_aside")]
+    assert tasks_client.post(f"/api/goals/{goal['id']}/resume").is_success
+    assert rows(connection, step["id"]) == [(this_week(), None, False, None)]
+
+
+def test_a_placed_due_task_keeps_its_one_row_when_its_week_opens(
+    tasks_client: TestClient, connection: Connection, fixed_clock: FixedClock
+) -> None:
+    waiting = add_task(tasks_client, dueDate=(next_week() + timedelta(days=4)).isoformat())
+    day = next_week() + timedelta(days=1)
+    assert place(tasks_client, waiting["id"], day, week=this_week()).status_code == 200
+
+    fixed_clock.instant = at(date(2026, 11, 22), 19)
+    week_read(tasks_client)
+
+    assert rows(connection, waiting["id"]) == [(next_week(), day, True, None)]
+
+
+def test_a_done_or_dropped_step_cannot_be_placed(tasks_client: TestClient) -> None:
+    done = waiting_step(tasks_client)
+    check_off(tasks_client, done["id"])
+    dropped = waiting_step(tasks_client)
+    tasks_client.post(f"/api/tasks/{dropped['id']}/drop")
+
+    assert place(tasks_client, done["id"], today()).status_code == 409
+    assert place(tasks_client, dropped["id"], today()).status_code == 409
+
+
+def test_a_lapsed_task_with_no_row_cannot_be_placed(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    lapsed = waiting_step(tasks_client)
+    connection.execute(
+        text("update tasks set state = 'lapsed' where id = :id"), {"id": lapsed["id"]}
+    )
+
+    assert place(tasks_client, lapsed["id"], today()).status_code == 409
+
+
+def test_a_waiting_step_is_not_placed_before_today(tasks_client: TestClient) -> None:
+    step = waiting_step(tasks_client)
+
+    assert place(tasks_client, step["id"], today() - timedelta(days=1)).status_code == 409
+
+
+def test_a_step_set_aside_in_the_days_week_cannot_be_placed(tasks_client: TestClient) -> None:
+    goal = one_off(tasks_client)
+    assert tasks_client.post(f"/api/goals/{goal['id']}/pause").is_success
+    step = add_task(tasks_client, goalId=goal["id"], day=today().isoformat())
+
+    response = place(tasks_client, step["id"], last_day_this_week())
+
+    assert response.status_code == 409
+
+
+def test_a_set_aside_goal_session_cannot_be_placed(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+    session = next(row for row in week_read(tasks_client)["tasks"] if row["goalId"])
+    assert tasks_client.post(f"/api/goals/{goal['id']}/pause").is_success
+
+    assert place(tasks_client, session["id"], last_day_this_week()).status_code == 409

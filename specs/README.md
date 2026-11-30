@@ -43,6 +43,14 @@ Build order: 13 → 14 → 15, each followed by its front-end pieces (#79 after 
 
 Built before 13; the front end's #76 follows it.
 
+**A one-off goal's steps** (added 2026-11-30). An addition to slices 5 and 13; no schema change.
+
+| # | Module id | Issue | Covers | Depends on |
+| --- | --- | --- | --- | --- |
+| 17 | [`place-waiting`](place-waiting.md) | #60 | `placeTask` puts a waiting task (no row yet, such as a one-off goal's undated step) on a day | 5, 13 |
+
+The front end's #31 follows it.
+
 **Where the front end joins in** (shared decision 12):
 
 | After slice | In the front end |

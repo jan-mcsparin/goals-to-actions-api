@@ -299,6 +299,16 @@ def place_task(given: Given) -> Request:
     return "POST", f"/api/tasks/{on_today(given.client)}/place", body
 
 
+def place_waiting_step(given: Given) -> Request:
+    # A one-off goal's step with no date has no row until it's placed (spec `place-waiting`).
+    goal_id = create_goal(
+        given.client, {"type": "oneOff", "label": "Move house", "measurableLine": "Keys"}
+    )["id"]
+    step = ok(given.client.put(f"/api/tasks/{uuid4()}", json={"title": "Pack", "goalId": goal_id}))
+    body = {"week": this_week().isoformat(), "day": today().isoformat()}
+    return "POST", f"/api/tasks/{step['id']}/place", body
+
+
 def move_task_to_bank(given: Given) -> Request:
     return "POST", f"/api/tasks/{on_today(given.client)}/bank", {"week": this_week().isoformat()}
 
@@ -394,6 +404,12 @@ CASES: dict[str, Arrange] = {
 }
 
 
+# More than one case for a write, where a second path through it needs its own check.
+MORE_CASES: dict[str, Arrange] = {
+    "placeTask, a waiting step": place_waiting_step,
+}
+
+
 def user_tables(connection: Connection) -> list[str]:
     """Every table with an owner, but the audit log: that records each send, by design."""
     return list(
@@ -421,12 +437,12 @@ def snapshot(connection: Connection) -> dict[str, list[str]]:
     return found
 
 
-@pytest.mark.parametrize("operation", CASES)
+@pytest.mark.parametrize("operation", CASES | MORE_CASES)
 def test_a_write_sent_twice_gives_the_same_answer_and_data(
     operation: str, client: TestClient, connection: Connection, fixed_clock: FixedClock
 ) -> None:
     client.headers["X-Time-Zone"] = ZONE
-    method, path, body = CASES[operation](Given(client, connection, fixed_clock))
+    method, path, body = (CASES | MORE_CASES)[operation](Given(client, connection, fixed_clock))
 
     before = snapshot(connection)
     first = client.request(method, path, json=body)

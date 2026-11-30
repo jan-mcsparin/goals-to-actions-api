@@ -1,6 +1,6 @@
 # Spec: Put a waiting step on a day
 
-Status: draft, 2026-11-30, agreed with Jan (web-frontend #31, open question 1, option a). Issue: [#60](https://github.com/jan-mcsparin/goals-to-actions-api/issues/60). An addition to `tasks-week` and `on-a-day`; no schema change. Needed by web-frontend [#31](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/31) ([`specs/031-one-off-steps.md`](../../web-frontend/specs/031-one-off-steps.md)).
+Status: built 2026-11-30, agreed with Jan the same day (web-frontend #31, open question 1, option a). Issue: [#60](https://github.com/jan-mcsparin/goals-to-actions-api/issues/60). An addition to `tasks-week` and `on-a-day`; no schema change. Needed by web-frontend [#31](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/31) ([`specs/031-one-off-steps.md`](../../web-frontend/specs/031-one-off-steps.md)).
 
 ## Objective
 
@@ -58,10 +58,17 @@ In `test_task_moves.py`, through the `client`: a waiting step placed on today, a
 
 ## Success criteria
 
-- [ ] A waiting step placed on an allowed day has a hand-placed row there; the week read and Coming up show it.
-- [ ] The refusals above are 409; a repeat changes nothing.
-- [ ] Tests, lint, types and `openapi.json` pass and are committed.
+- [x] A waiting step placed on an allowed day has a hand-placed row there; the week read and Coming up show it.
+- [x] The refusals above are 409; a repeat changes nothing.
+- [x] Tests, lint, types and `openapi.json` pass and are committed.
 
 ## Open questions
 
 None.
+
+## As built
+
+- **`place_waiting` in `app/tasks/rules.py`,** called from `place` when no row is in play, after `already_there`. It refuses a task that isn't open or wasn't added by hand ("The task isn't in play.", as before), a day `day_allowed` refuses, and a week the task already has a row in. The row is set aside when `work_is_active` says the goal isn't active.
+- **An existing test changed:** `test_a_task_not_in_play_cannot_be_placed` refused a waiting task; it's now `test_a_done_task_cannot_be_placed`, as rule 6 intends.
+- **`test_repeats.py` gained `MORE_CASES`,** for a write with a second path that needs its own repeat check; `placeTask, a waiting step` is the first.
+- **Code:** `app/tasks/rules.py`, `app/tasks/models.py` (`Placing`). Tests: `tests/test_task_moves.py` (the waiting-task section), `tests/test_repeats.py`.

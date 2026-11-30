@@ -294,11 +294,12 @@ def place(
     it was put when its item changes (web-frontend #82). A waiting task, with no row in play,
     gets one on the day (spec `place-waiting`)."""
     owner = lock_user(connection, user_id)
-    if already_there(connection, user_id, task_id, placing.day):
+    rows = list(task_weeks.Querier(connection).list_task_weeks(task_id=task_id, user_id=user_id))
+    playing = in_play(rows)
+    if already_there(playing, placing.day):
         return
     weeks = open_weeks(today, owner.planned_through_week, owner.closed_through_week)
-    rows = list(task_weeks.Querier(connection).list_task_weeks(task_id=task_id, user_id=user_id))
-    if in_play(rows) is None:
+    if playing is None:
         place_waiting(connection, user_id, task_id, rows, placing.day, today, weeks)
         return
     row = row_in_week(connection, user_id, task_id, placing.week)
@@ -341,10 +342,9 @@ def place_waiting(
     )
 
 
-def already_there(connection: Connection, user_id: UUID, task_id: UUID, day: date) -> bool:
-    """A move sent again: its row has left the week it was sent from, for the day it named."""
-    rows = list(task_weeks.Querier(connection).list_task_weeks(task_id=task_id, user_id=user_id))
-    row = in_play(rows)
+def already_there(row: TaskWeek | None, day: date) -> bool:
+    """A move sent again: its row in play has left the week it was sent from, for the day it
+    named."""
     return row is not None and row.planned_day == day and row.placed_by_hand
 
 

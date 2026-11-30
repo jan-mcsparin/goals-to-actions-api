@@ -291,17 +291,54 @@ def place(
     """Puts the task on a day, placed by hand: pulling it from the bank, or moving it to
     another day. A task added by hand can go to a day in another week; a generated one stays
     in its own. A fixed-day task can move too, within its week: placed by hand, it stays where
-    it was put when its item changes (web-frontend #82)."""
+    it was put when its item changes (web-frontend #82). A waiting task, with no row in play,
+    gets one on the day (spec `place-waiting`)."""
     owner = lock_user(connection, user_id)
     if already_there(connection, user_id, task_id, placing.day):
         return
-    row = row_in_week(connection, user_id, task_id, placing.week)
     weeks = open_weeks(today, owner.planned_through_week, owner.closed_through_week)
+    rows = list(task_weeks.Querier(connection).list_task_weeks(task_id=task_id, user_id=user_id))
+    if in_play(rows) is None:
+        place_waiting(connection, user_id, task_id, rows, placing.day, today, weeks)
+        return
+    row = row_in_week(connection, user_id, task_id, placing.week)
     if week_of(placing.day) == row.week:
         check_day(placing.day, row.week, today, weeks)
         set_row(connection, user_id, row, day=placing.day, placed_by_hand=True, outcome=None)
     else:
         move_to_week(connection, user_id, task_id, row, placing.day, today, weeks)
+
+
+def place_waiting(
+    connection: Connection,
+    user_id: UUID,
+    task_id: UUID,
+    rows: list[TaskWeek],
+    day: date,
+    today: date,
+    weeks: OpenWeeks,
+) -> None:
+    """An open task added by hand with no row in play, such as a one-off goal's undated step,
+    gets a row on the day, placed by hand. Under a goal that isn't active, the row is set
+    aside, as `add` does."""
+    task = get(connection, user_id, task_id)
+    if task.state != "open" or task.origin != "by_hand":
+        raise NotAllowed("The task isn't in play.")
+    if not day_allowed(day, today, weeks):
+        raise NotAllowed("A task goes on a day from today on.")
+    week = week_of(day)
+    if any(row.week == week for row in rows):
+        raise NotAllowed("The task already has a row in that week.")
+    active = work_is_active(connection, user_id, task)
+    add_row(
+        connection,
+        user_id,
+        task_id,
+        week,
+        day=day,
+        placed_by_hand=True,
+        outcome=None if active else "set_aside",
+    )
 
 
 def already_there(connection: Connection, user_id: UUID, task_id: UUID, day: date) -> bool:

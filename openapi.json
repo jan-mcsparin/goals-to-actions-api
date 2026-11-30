@@ -1446,7 +1446,7 @@
         "type": "object"
       },
       "Placing": {
-        "description": "Onto a day, placed by hand, in the week the change was made in.",
+        "description": "Onto a day, placed by hand, in the week the change was made in. A waiting task (no row\nyet, such as a one-off goal's undated step) gets its row on the day.",
         "properties": {
           "day": {
             "description": "A day from today on. A task added by hand can go to another week; a generated one stays in its own.",
@@ -1455,7 +1455,7 @@
             "type": "string"
           },
           "week": {
-            "description": "The week the change was made in. Refused once the task has left it.",
+            "description": "The week the change was made in. Refused once the task has left it. Not checked for a waiting task: the phone sends the current week.",
             "format": "date",
             "title": "Week",
             "type": "string"

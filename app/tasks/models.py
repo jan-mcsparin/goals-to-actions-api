@@ -372,10 +372,12 @@ class CheckOff(ApiModel):
 
 
 class Placing(ApiModel):
-    """Onto a day, placed by hand, in the week the change was made in."""
+    """Onto a day, placed by hand, in the week the change was made in. A waiting task (no row
+    yet, such as a one-off goal's undated step) gets its row on the day."""
 
     week: date = Field(
-        description="The week the change was made in. Refused once the task has left it."
+        description="The week the change was made in. Refused once the task has left it. Not "
+        "checked for a waiting task: the phone sends the current week."
     )
     day: date = Field(
         description="A day from today on. A task added by hand can go to another week; a "

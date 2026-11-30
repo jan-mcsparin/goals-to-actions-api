@@ -3,4 +3,4 @@
 - [x] 1. The rule and its tests
 - [x] Checkpoint: ruff, format, mypy, pytest
 - [x] 2. Docs and the check
-- [ ] Review, then the PR
+- [x] Review, then the PR (#61)

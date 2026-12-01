@@ -452,7 +452,9 @@ CREATE TABLE public.users (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
     closed_through_week date,
-    CONSTRAINT users_intensity_check CHECK ((intensity = ANY (ARRAY['going_hard'::text, 'normal'::text, 'easing_off'::text])))
+    name text,
+    CONSTRAINT users_intensity_check CHECK ((intensity = ANY (ARRAY['going_hard'::text, 'normal'::text, 'easing_off'::text]))),
+    CONSTRAINT users_name_check CHECK ((name ~ '^[a-z0-9][a-z0-9-]{0,39}$'::text))
 );
 
 
@@ -764,6 +766,13 @@ CREATE UNIQUE INDEX task_weeks_one_in_play ON public.task_weeks USING btree (tas
 --
 
 CREATE UNIQUE INDEX urge_ratings_one_per_day ON public.urge_ratings USING btree (goal_id, rated_on) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: users_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX users_name ON public.users USING btree (name) WHERE (deleted_at IS NULL);
 
 
 --
@@ -1205,4 +1214,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261121000000'),
     ('20261121000100'),
     ('20261121000200'),
-    ('20261121000300');
+    ('20261121000300'),
+    ('20261201000000');

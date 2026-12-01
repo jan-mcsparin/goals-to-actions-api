@@ -204,6 +204,7 @@ class User(pydantic.BaseModel):
     updated_at: datetime.datetime
     deleted_at: Optional[datetime.datetime]
     closed_through_week: Optional[datetime.date]
+    name: Optional[str]
 
 
 class WeeklyTarget(pydantic.BaseModel):

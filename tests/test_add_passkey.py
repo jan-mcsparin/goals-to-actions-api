@@ -27,7 +27,7 @@ CREDENTIAL = {"id": "made-up", "rawId": "made-up", "type": "public-key", "respon
 @pytest.fixture
 def tester(database: Database) -> tuple[UUID, str]:
     """An invited tester and their first code, as the command makes them."""
-    return add_user(database, PINNED)
+    return add_user(database, uuid4().hex[:8], PINNED)
 
 
 @pytest.fixture
@@ -264,8 +264,8 @@ def test_a_credential_already_kept_is_refused(
             credential_id=b"same", credential_public_key=b"k", sign_count=0
         ),
     )
-    first, first_code = add_user(database, PINNED)
-    second, second_code = add_user(database, PINNED)
+    first, first_code = add_user(database, uuid4().hex[:8], PINNED)
+    second, second_code = add_user(database, uuid4().hex[:8], PINNED)
     for code in (first_code, second_code):
         challenge_id = redeem(signed_out, code).json()["challengeId"]
         response = signed_out.post(

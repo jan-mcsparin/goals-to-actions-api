@@ -32,3 +32,24 @@ def test_an_intensity_outside_the_three_is_refused(database: Database) -> None:
                 text("update users set intensity = 'flat_out' where id = :id"),
                 {"id": FIXED_USER_ID},
             )
+
+
+def test_the_founder_is_named_founder(connection: Connection) -> None:
+    name = connection.execute(
+        text("select name from users where id = :id"), {"id": FIXED_USER_ID}
+    ).scalar_one()
+    assert name == "founder"
+
+
+def test_two_users_cant_share_a_name(database: Database) -> None:
+    with pytest.raises(IntegrityError, match="users_name"):
+        with database.transaction(FIXED_USER_ID, "add user") as tx:
+            tx.execute(
+                text("insert into users (id, name) values (:id, 'founder')"), {"id": uuid4()}
+            )
+
+
+def test_a_name_outside_the_rule_is_refused(database: Database) -> None:
+    with pytest.raises(IntegrityError, match="users_name_check"):
+        with database.transaction(FIXED_USER_ID, "add user") as tx:
+            tx.execute(text("insert into users (id, name) values (:id, 'A B')"), {"id": uuid4()})

@@ -35,6 +35,14 @@ def add_user(database: Database, name: str, moment: datetime) -> tuple[UUID, str
         return user_id, make_code(connection, user_id, moment)
 
 
+def is_id(text: str) -> bool:
+    try:
+        UUID(text)
+    except ValueError:
+        return False
+    return True
+
+
 def find_user(database: Database, user: str) -> UUID | None:
     """The user named by `user`, an id or a name."""
     with database.read() as connection:
@@ -84,18 +92,21 @@ def main(
         "name", help="lowercase letters, digits and dashes"
     )
     commands.add_parser("list-users", help="print each user's name and id")
-    for name, summary in (
+    for command, summary in (
         ("code", "print a new code for a user"),
         ("end-sessions", "sign a user out on every device"),
         ("remove-passkeys", "remove every passkey of a user, and sign them out everywhere"),
     ):
-        commands.add_parser(name, help=summary).add_argument("user", help="a name or an id")
+        commands.add_parser(command, help=summary).add_argument("user", help="a name or an id")
     arguments = parser.parse_args(argv)
 
     if arguments.command == "add-user":
         name = arguments.name
-        if not NAME.match(name):
+        if not NAME.fullmatch(name):
             print(f"A name is lowercase letters, digits and dashes: {name}", file=sys.stderr)
+            return 1
+        if is_id(name):
+            print(f"A name can't look like an id: {name}", file=sys.stderr)
             return 1
         if find_user(database, name) is not None:
             print(f"That name is taken: {name}", file=sys.stderr)

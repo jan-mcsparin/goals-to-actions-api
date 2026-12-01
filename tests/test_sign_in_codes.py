@@ -110,7 +110,9 @@ def test_add_user_keeps_the_name(
     assert "(tester)" in output
 
 
-@pytest.mark.parametrize("name", ["Tester", "_tester", "a tester", "tést", "t" * 41, ""])
+@pytest.mark.parametrize(
+    "name", ["Tester", "_tester", "a tester", "tést", "t" * 41, "", "tester\n"]
+)
 def test_a_name_outside_the_rule_is_refused(
     name: str, database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -119,6 +121,37 @@ def test_a_name_outside_the_rule_is_refused(
     assert status != 0
     assert "lowercase letters, digits and dashes" in output
     assert connection.execute(text("select count(*) from users")).scalar_one() == 1
+
+
+def test_a_name_that_looks_like_an_id_is_refused(
+    database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Otherwise `code` would read it as an id, and could reach another user."""
+    status, output = run(database, capsys, "add-user", str(FIXED_USER_ID))
+
+    assert status != 0
+    assert "can't look like an id" in output
+    assert connection.execute(text("select count(*) from users")).scalar_one() == 1
+
+
+def test_a_deleted_users_name_goes_to_the_new_user(
+    database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, output = run(database, capsys, "add-user", "tester")
+    deleted = printed_user(output)
+    with database.transaction(deleted, "delete user") as transaction:
+        transaction.execute(
+            text("update users set deleted_at = now() where id = :id"), {"id": deleted}
+        )
+    _, output = run(database, capsys, "add-user", "tester")
+    current = printed_user(output)
+
+    run(database, capsys, "code", "tester")
+
+    assert len(codes_of(connection, current)) == 2
+    assert len(codes_of(connection, deleted)) == 1
+    _, listing = run(database, capsys, "list-users")
+    assert str(deleted) not in listing
 
 
 def test_a_taken_name_is_refused(

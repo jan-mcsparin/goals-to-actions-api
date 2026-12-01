@@ -2,6 +2,14 @@
 
 The map of the API work: twelve slices, what each depends on, the order they're built in, and what they share. One spec and one issue per slice; a spec is named by its module id.
 
+**After the slices.** Work that adds to a built slice gets a spec when it would help:
+
+1. **Decisions to make:** about how it's built, or several product questions that hang together. A question or two is settled in an issue comment. Product answers go in `../../docs/` either way.
+2. **Large scope:** more than one PR, or both repos.
+3. **It changes something existing code relies on:** the API contract, stored data, the offline queue, sign-in. The spec lists what must keep working. A choice that's costly to reverse also gets an ADR (`../../docs/adr/README.md`): the ADR says why, the spec says how.
+
+Otherwise the issue's acceptance criteria are the spec. A spec can still be written when it helps the building, but it's temporary: it isn't listed here, and it's deleted in the PR that finishes the work, once anything worth keeping is in `../../docs/`, this repo's `CLAUDE.md` or the issue.
+
 **A spec written up front is a draft.** It gives the picture and lists what is still open. It is finalised when its plan is written (`../tasks/plan.md`, `../tasks/todo.md`), just before it's built, because earlier slices change later ones. Only [`database-foundation`](database-foundation.md) is written in full so far.
 
 What the API is built on: [`data-model.md`](../../docs/data-model.md), [`product-rules.md`](../../docs/product-rules.md), [`flows.md`](../../docs/flows.md), and ADRs [003](../../docs/adr/0003-fastapi-postgres.md) to [012](../../docs/adr/0012-sign-in-with-a-passkey.md).

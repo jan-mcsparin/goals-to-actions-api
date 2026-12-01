@@ -47,7 +47,7 @@ db/
   schema.sql     written by bin/dbmate; committed, never edited
 openapi.json     the contract, written by `uv run python -m app.openapi`; committed, never edited
 tests/           conftest.py gives tests a rolled-back connection to the test database, a clock pinned to Wed 18 Nov 2026 (`fixed_clock` moves it), and a `client` signed in as the fixed user from the app's origin
-specs/           the map of the API work (specs/README.md) and one spec per slice
+specs/           the map of the API work (specs/README.md) one spec per slice, and one for later work when it would help (the README says when)
 tasks/           the plan and task list for the slice being built
 ```
 

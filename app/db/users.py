@@ -4,7 +4,7 @@
 # source: users.sql
 import datetime
 import pydantic
-from typing import Optional
+from typing import Iterator, Optional
 import uuid
 
 import sqlalchemy
@@ -13,7 +13,7 @@ from app.db import models
 
 
 ADD_USER = """-- name: add_user \\:exec
-insert into users (id) values (:p1)
+insert into users (id, name) values (:p1, :p2)
 """
 
 
@@ -32,6 +32,30 @@ class GetUserRow(pydantic.BaseModel):
     closed_through_week: Optional[datetime.date]
     created_at: datetime.datetime
     updated_at: datetime.datetime
+
+
+GET_USER_BY_NAME = """-- name: get_user_by_name \\:one
+select id, name from users
+where name = :p1 and deleted_at is null
+"""
+
+
+class GetUserByNameRow(pydantic.BaseModel):
+    id: uuid.UUID
+    name: Optional[str]
+
+
+LIST_USERS = """-- name: list_users \\:many
+select id, name, created_at from users
+where deleted_at is null
+order by created_at, id
+"""
+
+
+class ListUsersRow(pydantic.BaseModel):
+    id: uuid.UUID
+    name: Optional[str]
+    created_at: datetime.datetime
 
 
 LOCK_USER = """-- name: lock_user \\:exec
@@ -113,8 +137,8 @@ class Querier:
     def __init__(self, conn: sqlalchemy.engine.Connection):
         self._conn = conn
 
-    def add_user(self, *, id: uuid.UUID) -> None:
-        self._conn.execute(sqlalchemy.text(ADD_USER), {"p1": id})
+    def add_user(self, *, id: uuid.UUID, name: Optional[str]) -> None:
+        self._conn.execute(sqlalchemy.text(ADD_USER), {"p1": id, "p2": name})
 
     def get_user(self, *, id: uuid.UUID) -> Optional[GetUserRow]:
         row = self._conn.execute(sqlalchemy.text(GET_USER), {"p1": id}).first()
@@ -129,6 +153,24 @@ class Querier:
             created_at=row[5],
             updated_at=row[6],
         )
+
+    def get_user_by_name(self, *, name: Optional[str]) -> Optional[GetUserByNameRow]:
+        row = self._conn.execute(sqlalchemy.text(GET_USER_BY_NAME), {"p1": name}).first()
+        if row is None:
+            return None
+        return GetUserByNameRow(
+            id=row[0],
+            name=row[1],
+        )
+
+    def list_users(self) -> Iterator[ListUsersRow]:
+        result = self._conn.execute(sqlalchemy.text(LIST_USERS))
+        for row in result:
+            yield ListUsersRow(
+                id=row[0],
+                name=row[1],
+                created_at=row[2],
+            )
 
     def lock_user(self, *, id: uuid.UUID) -> None:
         self._conn.execute(sqlalchemy.text(LOCK_USER), {"p1": id})

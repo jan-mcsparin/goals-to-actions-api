@@ -2,13 +2,17 @@
 someone signed in to the AWS account, which is the root of trust; locally, against the
 development database:
 
-    uv run python -m app.sign_in.command add-user
-    uv run python -m app.sign_in.command code <user-id>
-    uv run python -m app.sign_in.command end-sessions <user-id>      # a lost phone
-    uv run python -m app.sign_in.command remove-passkeys <user-id>   # no longer trusted
+    uv run python -m app.sign_in.command add-user <name>
+    uv run python -m app.sign_in.command list-users
+    uv run python -m app.sign_in.command code <user>
+    uv run python -m app.sign_in.command end-sessions <user>      # a lost phone
+    uv run python -m app.sign_in.command remove-passkeys <user>   # no longer trusted
+
+A user is named by their name or their id.
 """
 
 import argparse
+import re
 import sys
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -18,19 +22,42 @@ from app.database import Database, database
 from app.db import passkeys, sessions, users
 from app.sign_in.codes import make_code
 
+# Matches the check on users.name: typed on a command line as is.
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 
-def add_user(database: Database, moment: datetime) -> tuple[UUID, str]:
+
+def add_user(database: Database, name: str, moment: datetime) -> tuple[UUID, str]:
     """A new user at Normal intensity with no weeks opened, and their first code. Their first
     request that needs the day opens their week."""
     user_id = uuid4()
     with database.transaction(user_id, "add user") as connection:
-        users.Querier(connection).add_user(id=user_id)
+        users.Querier(connection).add_user(id=user_id, name=name)
         return user_id, make_code(connection, user_id, moment)
 
 
-def user_exists(database: Database, user_id: UUID) -> bool:
+def is_id(text: str) -> bool:
+    try:
+        UUID(text)
+    except ValueError:
+        return False
+    return True
+
+
+def find_user(database: Database, user: str) -> UUID | None:
+    """The user named by `user`, an id or a name."""
     with database.read() as connection:
-        return users.Querier(connection).get_user(id=user_id) is not None
+        querier = users.Querier(connection)
+        try:
+            user_id = UUID(user)
+        except ValueError:
+            row = querier.get_user_by_name(name=user)
+            return row.id if row is not None else None
+        return user_id if querier.get_user(id=user_id) is not None else None
+
+
+def list_users(database: Database) -> list[users.ListUsersRow]:
+    with database.read() as connection:
+        return list(users.Querier(connection).list_users())
 
 
 def code_for(database: Database, user_id: UUID, moment: datetime) -> str:
@@ -61,24 +88,42 @@ def main(
 ) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.sign_in.command")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("add-user", help="add a user and print their first code")
-    for name, summary in (
+    commands.add_parser("add-user", help="add a user and print their first code").add_argument(
+        "name", help="lowercase letters, digits and dashes"
+    )
+    commands.add_parser("list-users", help="print each user's name and id")
+    for command, summary in (
         ("code", "print a new code for a user"),
         ("end-sessions", "sign a user out on every device"),
         ("remove-passkeys", "remove every passkey of a user, and sign them out everywhere"),
     ):
-        commands.add_parser(name, help=summary).add_argument("user_id", type=UUID)
+        commands.add_parser(command, help=summary).add_argument("user", help="a name or an id")
     arguments = parser.parse_args(argv)
 
     if arguments.command == "add-user":
-        user_id, code = add_user(database, now())
-        print(f"Added user {user_id}")
+        name = arguments.name
+        if not NAME.fullmatch(name):
+            print(f"A name is lowercase letters, digits and dashes: {name}", file=sys.stderr)
+            return 1
+        if is_id(name):
+            print(f"A name can't look like an id: {name}", file=sys.stderr)
+            return 1
+        if find_user(database, name) is not None:
+            print(f"That name is taken: {name}", file=sys.stderr)
+            return 1
+        new_user_id, code = add_user(database, name, now())
+        print(f"Added user {new_user_id} ({name})")
         print(f"Code: {code} (works once, for ten minutes)")
         return 0
 
-    user_id = arguments.user_id
-    if not user_exists(database, user_id):
-        print(f"No such user: {user_id}", file=sys.stderr)
+    if arguments.command == "list-users":
+        for row in list_users(database):
+            print(f"{row.name or '-'}  {row.id}  added {row.created_at:%Y-%m-%d}")
+        return 0
+
+    user_id = find_user(database, arguments.user)
+    if user_id is None:
+        print(f"No such user: {arguments.user}", file=sys.stderr)
         return 1
     if arguments.command == "code":
         print(f"Code: {code_for(database, user_id, now())} (works once, for ten minutes)")

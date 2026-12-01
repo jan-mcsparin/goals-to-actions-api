@@ -26,7 +26,7 @@ def test_an_invited_tester_signs_in_and_their_first_week_opens(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client.put(f"/api/aspirations/{uuid4()}", json={"name": "The founder's"})
-    command.main(["add-user"], database=database, now=lambda: PINNED)
+    command.main(["add-user", "tester"], database=database, now=lambda: PINNED)
     output = capsys.readouterr().out
     [user_id] = re.findall(r"Added user (\S+)", output)
     [code] = re.findall(r"Code: (\S+)", output)

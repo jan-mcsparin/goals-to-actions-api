@@ -32,4 +32,14 @@ returning id, intensity, time_zone, planned_through_week, closed_through_week, c
 
 -- An invited tester, added by the command (ADR-012). Every other field starts at its default.
 -- name: AddUser :exec
-insert into users (id) values ($1);
+insert into users (id, name) values ($1, $2);
+
+-- The command finds a user by name as well as by id.
+-- name: GetUserByName :one
+select id, name from users
+where name = $1 and deleted_at is null;
+
+-- name: ListUsers :many
+select id, name, created_at from users
+where deleted_at is null
+order by created_at, id;

@@ -27,7 +27,7 @@ PUBLIC_KEY = "cHVibGljLWtleQ"
 @pytest.fixture
 def owner(database: Database, connection: Connection) -> UUID:
     """A user with one passkey, kept as adding it would keep it."""
-    user_id, _ = add_user(database, PINNED)
+    user_id, _ = add_user(database, uuid4().hex[:8], PINNED)
     connection.execute(
         text(
             "insert into passkeys (id, user_id, credential_id, public_key, sign_count)"
@@ -183,7 +183,7 @@ def test_a_challenge_is_gone_after_five_minutes(
 def test_a_challenge_for_adding_a_passkey_cant_finish_a_sign_in(
     signed_out: TestClient, database: Database, owner: UUID, accepted: list[dict[str, Any]]
 ) -> None:
-    _, code = add_user(database, PINNED)
+    _, code = add_user(database, uuid4().hex[:8], PINNED)
     challenge_id = signed_out.post("/api/sign-in/code", json={"code": code}).json()["challengeId"]
 
     response = signed_out.post(

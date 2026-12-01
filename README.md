@@ -46,15 +46,16 @@ Every route but `health` and `/api/sign-in/*` answers 401 without a session ([AD
 There's no sign-up. A user is added by a command, which prints their first one-time code (used once, for ten minutes); typed into the app, it lets that device add a passkey. The same command makes a new code for a new device, or to get back in:
 
 ```bash
-uv run python -m app.sign_in.command add-user                  # a new user, and their first code
-uv run python -m app.sign_in.command code <user-id>            # a new code for a user
-uv run python -m app.sign_in.command end-sessions <user-id>    # a lost phone: signed out everywhere
-uv run python -m app.sign_in.command remove-passkeys <user-id> # no longer trusted: signed out, and only a new code gets them back
+uv run python -m app.sign_in.command add-user <name>           # a new user, and their first code
+uv run python -m app.sign_in.command list-users                # every user's name and id
+uv run python -m app.sign_in.command code <user>               # a new code for a user
+uv run python -m app.sign_in.command end-sessions <user>       # a lost phone: signed out everywhere
+uv run python -m app.sign_in.command remove-passkeys <user>    # no longer trusted: signed out, and only a new code gets them back
 ```
 
 Signing in again on a device ends that device's earlier session.
 
-Hosted, it runs inside AWS against the hosted database. The founder's account is the user from before sign-in (`FIXED_USER_ID`), so to sign in locally the first time: `uv run python -m app.sign_in.command code 00000000-0000-4000-8000-000000000001`.
+Hosted, it runs inside AWS against the hosted database. The founder's account is the user from before sign-in (`FIXED_USER_ID`), named `founder`, so to sign in locally the first time: `uv run python -m app.sign_in.command code founder`.
 
 Two settings, from the environment:
 

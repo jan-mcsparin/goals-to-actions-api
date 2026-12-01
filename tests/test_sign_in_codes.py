@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import Connection, text
 
+from app.config import FIXED_USER_ID
 from app.database import Database
 from app.sign_in import command
 from app.sign_in.codes import normalised
@@ -48,7 +49,7 @@ def codes_of(connection: Connection, user_id: UUID) -> list[dict[str, object]]:
 def test_add_user_makes_a_user_at_normal_intensity_with_no_weeks_opened(
     database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    status, output = run(database, capsys, "add-user")
+    status, output = run(database, capsys, "add-user", "tester")
 
     user = connection.execute(
         text(
@@ -63,7 +64,7 @@ def test_add_user_makes_a_user_at_normal_intensity_with_no_weeks_opened(
 def test_add_user_prints_the_new_users_first_code(
     database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _, output = run(database, capsys, "add-user")
+    _, output = run(database, capsys, "add-user", "tester")
 
     code = printed_code(output)
     assert SHOWN.match(code)
@@ -74,7 +75,7 @@ def test_add_user_prints_the_new_users_first_code(
 def test_a_code_is_kept_as_its_hash_and_lasts_ten_minutes(
     database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _, output = run(database, capsys, "add-user")
+    _, output = run(database, capsys, "add-user", "tester")
     user_id = printed_user(output)
 
     status, output = run(database, capsys, "code", str(user_id))
@@ -89,12 +90,123 @@ def test_a_code_is_kept_as_its_hash_and_lasts_ten_minutes(
 
 
 def test_each_code_is_new(database: Database, capsys: pytest.CaptureFixture[str]) -> None:
-    _, output = run(database, capsys, "add-user")
+    _, output = run(database, capsys, "add-user", "tester")
     user_id = str(printed_user(output))
 
     codes = {printed_code(run(database, capsys, "code", user_id)[1]) for _ in range(3)}
 
     assert len(codes) == 3
+
+
+def test_add_user_keeps_the_name(
+    database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, output = run(database, capsys, "add-user", "tester")
+
+    name = connection.execute(
+        text("select name from users where id = :id"), {"id": printed_user(output)}
+    ).scalar_one()
+    assert name == "tester"
+    assert "(tester)" in output
+
+
+@pytest.mark.parametrize(
+    "name", ["Tester", "_tester", "a tester", "tést", "t" * 41, "", "tester\n"]
+)
+def test_a_name_outside_the_rule_is_refused(
+    name: str, database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
+) -> None:
+    status, output = run(database, capsys, "add-user", name)
+
+    assert status != 0
+    assert "lowercase letters, digits and dashes" in output
+    assert connection.execute(text("select count(*) from users")).scalar_one() == 1
+
+
+def test_a_name_that_looks_like_an_id_is_refused(
+    database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Otherwise `code` would read it as an id, and could reach another user."""
+    status, output = run(database, capsys, "add-user", str(FIXED_USER_ID))
+
+    assert status != 0
+    assert "can't look like an id" in output
+    assert connection.execute(text("select count(*) from users")).scalar_one() == 1
+
+
+def test_a_deleted_users_name_goes_to_the_new_user(
+    database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, output = run(database, capsys, "add-user", "tester")
+    deleted = printed_user(output)
+    with database.transaction(deleted, "delete user") as transaction:
+        transaction.execute(
+            text("update users set deleted_at = now() where id = :id"), {"id": deleted}
+        )
+    _, output = run(database, capsys, "add-user", "tester")
+    current = printed_user(output)
+
+    run(database, capsys, "code", "tester")
+
+    assert len(codes_of(connection, current)) == 2
+    assert len(codes_of(connection, deleted)) == 1
+    _, listing = run(database, capsys, "list-users")
+    assert str(deleted) not in listing
+
+
+def test_a_taken_name_is_refused(
+    database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(database, capsys, "add-user", "tester")
+
+    status, output = run(database, capsys, "add-user", "tester")
+
+    assert status != 0
+    assert "That name is taken" in output
+    assert connection.execute(text("select count(*) from users")).scalar_one() == 2
+
+
+def test_a_code_is_made_by_name(
+    database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, output = run(database, capsys, "add-user", "tester")
+
+    status, _ = run(database, capsys, "code", "tester")
+
+    assert status == 0
+    assert len(codes_of(connection, printed_user(output))) == 2
+
+
+def test_the_founder_is_found_by_name(
+    database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
+) -> None:
+    status, _ = run(database, capsys, "code", "founder")
+
+    assert status == 0
+    assert len(codes_of(connection, FIXED_USER_ID)) == 1
+
+
+def test_list_users_prints_each_name_and_id(
+    database: Database, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, output = run(database, capsys, "add-user", "tester")
+    tester = printed_user(output)
+
+    status, output = run(database, capsys, "list-users")
+
+    assert status == 0
+    lines = output.splitlines()
+    assert lines[0].startswith(f"founder  {FIXED_USER_ID}  added ")
+    assert lines[1].startswith(f"tester  {tester}  added ")
+
+
+def test_a_code_for_an_unknown_name_is_refused(
+    database: Database, capsys: pytest.CaptureFixture[str]
+) -> None:
+    status, output = run(database, capsys, "code", "nobody")
+
+    assert status != 0
+    assert "No such user: nobody" in output
 
 
 def test_a_code_for_an_unknown_user_is_refused(
@@ -109,7 +221,7 @@ def test_a_code_for_an_unknown_user_is_refused(
 def test_making_a_code_is_in_the_audit_log(
     database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _, output = run(database, capsys, "add-user")
+    _, output = run(database, capsys, "add-user", "tester")
 
     actions = connection.execute(
         text("select table_name, action from audit_log where user_id = :u order by id"),
@@ -139,7 +251,7 @@ def test_letters_easily_misread_are_read_as_the_digits() -> None:
 
 def signed_in_user(database: Database, connection: Connection) -> UUID:
     """A user with two live sessions and two passkeys."""
-    user_id, _ = command.add_user(database, PINNED)
+    user_id, _ = command.add_user(database, uuid4().hex[:8], PINNED)
     with database.transaction(user_id, "start session") as transaction:
         start_session(transaction, user_id, PINNED)
         start_session(transaction, user_id, PINNED)
@@ -174,6 +286,20 @@ def test_end_sessions_signs_a_user_out_everywhere(
     assert "Sessions ended: 2" in output
     assert live(connection, "sessions", user_id) == 0
     assert live(connection, "passkeys", user_id) == 2
+
+
+def test_end_sessions_takes_a_name(
+    database: Database, connection: Connection, capsys: pytest.CaptureFixture[str]
+) -> None:
+    user_id = signed_in_user(database, connection)
+    [name] = connection.execute(
+        text("select name from users where id = :id"), {"id": user_id}
+    ).scalars()
+
+    status, _ = run(database, capsys, "end-sessions", name)
+
+    assert status == 0
+    assert live(connection, "sessions", user_id) == 0
 
 
 def test_end_sessions_leaves_other_users_signed_in(

@@ -18,7 +18,7 @@ References: [ADR-012](../../docs/adr/0012-sign-in-with-a-passkey.md), [ADR-011](
 - **Tables** for passkeys, sessions, one-time codes and the challenge of a sign-in under way. Everything sign-in remembers is in Postgres; the API holds nothing between requests.
 - **The passkey steps:** starting and finishing a registration, starting and finishing a sign-in. The checks are done by a maintained WebAuthn library, never by our own code.
 - **The one-time code:** a command, run inside AWS, makes a code for a user: long, random, used once, gone in ten minutes. A route takes the code and lets that device add a passkey. It is the first sign-in, a new device, and the way back in.
-- **Adding a user:** the same command can make a new user and print their first code, so a few invited testers can use the app (ADR-012, revisited 2026-11-19). A new user starts at Normal intensity with no weeks opened; the first request that needs the day opens their week.
+- **Adding a user:** the same command can make a new user and print their first code, so a few invited testers can use the app (ADR-012, revisited 2026-11-19). Each user has a short name, and the command finds a user by name or id (added 2026-12-01, #63; the founder is `founder`). A new user starts at Normal intensity with no weeks opened; the first request that needs the day opens their week.
 - **The session:**
   - the database keeps only a hash of the token;
   - the cookie is `__Host-`, `HttpOnly`, `Secure` and `SameSite=Lax`;

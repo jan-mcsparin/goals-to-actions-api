@@ -9,7 +9,15 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 # Named one by one, not by path: a signed-in route added under /api/sign-in/ must be caught.
-OPEN = {"health", "redeemCode", "addPasskey", "startSignIn", "finishSignIn", "signOut"}
+OPEN = {
+    "health",
+    "redeemCode",
+    "addPasskey",
+    "startSignIn",
+    "finishSignIn",
+    "signInLocally",
+    "signOut",
+}
 
 
 def path_value(parameter: dict[str, Any]) -> str:

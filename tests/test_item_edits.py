@@ -254,6 +254,16 @@ def test_lowering_a_flexible_count_removes_the_bank_first_then_the_latest_day(
     assert (left["id"], left["state"]) == (first["id"], "done")
 
 
+def test_a_count_lowered_then_raised_has_the_full_count(items_client: TestClient) -> None:
+    created = create(items_client, stretch(3))
+
+    lowered = edit(items_client, created, schedule=flexible(2))
+    edit(items_client, lowered, schedule=flexible(4))
+
+    # The removed task's number doesn't block one (check run 04, REC-10; #65).
+    assert len(item_tasks(items_client)) == 4
+
+
 def test_lowering_never_removes_tasks_placed_by_hand(
     items_client: TestClient, connection: Connection
 ) -> None:

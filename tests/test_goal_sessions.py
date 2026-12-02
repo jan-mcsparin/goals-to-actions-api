@@ -108,11 +108,22 @@ def test_lowering_never_removes_a_done_or_set_aside_session(tasks_client: TestCl
     assert [task["id"] for task in sessions(tasks_client, WEEK)] == [done["id"]]
 
 
-def test_a_removed_session_is_not_made_again(tasks_client: TestClient) -> None:
+def test_a_target_lowered_then_raised_has_the_full_count(tasks_client: TestClient) -> None:
     goal = create_goal(tasks_client, lifting())
     set_target(tasks_client, goal["id"], 2)
 
-    set_target(tasks_client, goal["id"], 3)  # the third number is deleted, so it isn't remade
+    set_target(tasks_client, goal["id"], 4)  # the removed session's number doesn't block one
+
+    assert len(sessions(tasks_client, WEEK)) == 4
+
+
+def test_a_lowered_target_stays_lowered_when_the_week_is_read_again(
+    tasks_client: TestClient,
+) -> None:
+    goal = create_goal(tasks_client, lifting())
+    set_target(tasks_client, goal["id"], 2)
+
+    tasks_client.get(f"/api/weeks/{WEEK}")
 
     assert len(sessions(tasks_client, WEEK)) == 2
 

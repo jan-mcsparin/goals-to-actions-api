@@ -12,6 +12,11 @@ from uuid import UUID
 
 from app.turnover.due import Slot
 
+# A task removed because a count went down keeps a number from here on: past any count a
+# schedule can ask for (6 a week for an item, 14 for a goal), so it never blocks a slot when
+# the count goes up again. A task the person deleted keeps its number, and isn't made again.
+REMOVED_FROM = 100
+
 
 @dataclass(frozen=True)
 class WeekTask:
@@ -61,6 +66,7 @@ def rework(
         else:
             past += 1
             keys[t.task_id] = (t.slot[0], past)
+    past = max(past, REMOVED_FROM - 1)
     for t in removed:
         past += 1
         keys[t.task_id] = (t.slot[0], past)

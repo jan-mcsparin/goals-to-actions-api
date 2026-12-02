@@ -30,7 +30,15 @@ from tests.test_repeats import (
 )
 
 # The sign-in routes act on no one's rows: they're how a session starts or ends.
-OPEN = {"health", "redeemCode", "addPasskey", "startSignIn", "finishSignIn", "signOut"}
+OPEN = {
+    "health",
+    "redeemCode",
+    "addPasskey",
+    "startSignIn",
+    "finishSignIn",
+    "signInLocally",
+    "signOut",
+}
 
 # Creates whose id the device makes: sent again by the second user with the first's id.
 CREATES = [

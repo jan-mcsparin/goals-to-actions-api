@@ -18,3 +18,21 @@ APP_ORIGIN = os.environ.get("APP_ORIGIN", "http://localhost:5173")
 # The name passkeys are bound to (ADR-012). Passkeys work on `localhost` or HTTPS on a real
 # name; hosted, `goals-to-actions.jan-mcsparin.me`. A passkey made for one works nowhere else.
 PASSKEY_RP_ID = os.environ.get("PASSKEY_RP_ID", "localhost")
+
+
+def local_sign_in_origin(given: str | None, app_origin: str) -> str | None:
+    """Local sign-in by code (ADR-014), for trying the app on a phone over Wi-Fi, where passkeys
+    can't work: the address the phone opens, e.g. `http://MacBook-Pro.local:5173`. Unset, it's
+    off. It's refused next to an HTTPS app, so it can't be left on where the app is hosted."""
+    if not given:
+        return None
+    if app_origin.startswith("https://"):
+        raise ValueError("LOCAL_SIGN_IN_ORIGIN is for local use only: APP_ORIGIN is https")
+    if not given.startswith("http://") or given.endswith("/"):
+        raise ValueError(
+            "LOCAL_SIGN_IN_ORIGIN is an http origin, e.g. http://MacBook-Pro.local:5173"
+        )
+    return given
+
+
+LOCAL_SIGN_IN_ORIGIN = local_sign_in_origin(os.environ.get("LOCAL_SIGN_IN_ORIGIN"), APP_ORIGIN)

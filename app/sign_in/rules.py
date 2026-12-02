@@ -176,3 +176,19 @@ def finish_sign_in(
             id=passkey.id, user_id=passkey.user_id, sign_count=verified.new_sign_count
         )
         return start_session(connection, passkey.user_id, moment)
+
+
+def sign_in_with_code(database: Database, typed: str, moment: datetime) -> str:
+    """Local sign-in (ADR-014): spends a one-time code and starts a session for its user, with
+    no passkey. Returns the session's token. The route checks local sign-in is on."""
+    with database.read() as connection:
+        code = sign_in_codes.Querier(connection).find_code(code_hash=code_hash(typed))
+    if code is None:
+        raise SignInFailed
+    with database.transaction(code.user_id, "sign in with code") as connection:
+        spent = sign_in_codes.Querier(connection).spend_code(
+            id=code.id, user_id=code.user_id, used_at=moment
+        )
+        if spent is None:
+            raise SignInFailed
+        return start_session(connection, code.user_id, moment, signed_in_with="code")

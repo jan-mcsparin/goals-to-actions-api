@@ -457,7 +457,7 @@ def test_a_write_sent_twice_gives_the_same_answer_and_data(
 
 
 # A code and a challenge work once, on purpose (spec `sign-in`).
-ONE_SHOT = {"redeemCode", "addPasskey", "startSignIn", "finishSignIn"}
+ONE_SHOT = {"redeemCode", "addPasskey", "startSignIn", "finishSignIn", "signInLocally"}
 
 
 def test_every_write_in_the_api_has_a_case(client: TestClient) -> None:

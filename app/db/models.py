@@ -126,6 +126,7 @@ class Session(pydantic.BaseModel):
     created_at: datetime.datetime
     updated_at: datetime.datetime
     deleted_at: Optional[datetime.datetime]
+    signed_in_with: str
 
 
 class SignInChallenge(pydantic.BaseModel):

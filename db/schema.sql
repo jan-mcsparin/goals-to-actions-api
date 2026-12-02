@@ -324,7 +324,9 @@ CREATE TABLE public.sessions (
     last_used_at timestamp with time zone NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    deleted_at timestamp with time zone
+    deleted_at timestamp with time zone,
+    signed_in_with text DEFAULT 'passkey'::text NOT NULL,
+    CONSTRAINT sessions_signed_in_with_check CHECK ((signed_in_with = ANY (ARRAY['passkey'::text, 'code'::text])))
 );
 
 
@@ -1215,4 +1217,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261121000100'),
     ('20261121000200'),
     ('20261121000300'),
-    ('20261201000000');
+    ('20261201000000'),
+    ('20261201000100');

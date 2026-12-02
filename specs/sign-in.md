@@ -24,6 +24,7 @@ References: [ADR-012](../../docs/adr/0012-sign-in-with-a-passkey.md), [ADR-011](
   - the cookie is `__Host-`, `HttpOnly`, `Secure` and `SameSite=Lax`;
   - it lasts 90 days from its last use, and last use is recorded at most once a day, in a small write of its own;
   - signing out ends it on the server.
+- **Local sign-in by code** (ADR-014, added 2026-12-01, #66): for trying the app on a phone over Wi-Fi, where passkeys can't work. With `LOCAL_SIGN_IN_ORIGIN` set (never hosted; the API won't start with it next to an HTTPS app), `POST /api/sign-in/local` spends a code and starts a session with no passkey. It lasts 14 days from last use, in a `session` cookie that isn't `Secure`, and works only while the setting is on. Writes from that origin are accepted too.
 - **Who gets in:**
   - every route but `health` and the sign-in routes themselves answers 401 without a session;
   - a write that doesn't come from the app's own origin is refused with a 403.
@@ -45,6 +46,7 @@ As shared, plus:
 - "add a user" makes a user who can sign in with the code it prints, and whose first week opens on their first request;
 - a session is used, expires after 90 days unused, and ends at sign-out; last use is written once in a day of many requests;
 - a code works once, not twice, and not after ten minutes;
+- local sign-in is a 404 when off; on, a code alone signs in for 14 days, in a cookie that isn't `Secure`, and its sessions stop working when it's turned off;
 - a write from another origin is refused, and a read is not;
 - tests make a session row directly. They don't act out a passkey.
 

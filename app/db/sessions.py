@@ -25,7 +25,7 @@ where user_id = :p1 and deleted_at is null
 
 
 FIND_SESSION = """-- name: find_session \\:one
-select id, user_id, last_used_at
+select id, user_id, last_used_at, signed_in_with
 from sessions
 where token_hash = :p1 and deleted_at is null
 """
@@ -35,12 +35,21 @@ class FindSessionRow(pydantic.BaseModel):
     id: uuid.UUID
     user_id: uuid.UUID
     last_used_at: datetime.datetime
+    signed_in_with: str
 
 
 START_SESSION = """-- name: start_session \\:exec
-insert into sessions (id, user_id, token_hash, last_used_at)
-values (:p1, :p2, :p3, :p4)
+insert into sessions (id, user_id, token_hash, last_used_at, signed_in_with)
+values (:p1, :p2, :p3, :p4, :p5)
 """
+
+
+class StartSessionParams(pydantic.BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    token_hash: str
+    last_used_at: datetime.datetime
+    signed_in_with: str
 
 
 TOUCH_SESSION = """-- name: touch_session \\:exec
@@ -68,14 +77,16 @@ class Querier:
             id=row[0],
             user_id=row[1],
             last_used_at=row[2],
+            signed_in_with=row[3],
         )
 
-    def start_session(self, *, id: uuid.UUID, user_id: uuid.UUID, token_hash: str, last_used_at: datetime.datetime) -> None:
+    def start_session(self, arg: StartSessionParams) -> None:
         self._conn.execute(sqlalchemy.text(START_SESSION), {
-            "p1": id,
-            "p2": user_id,
-            "p3": token_hash,
-            "p4": last_used_at,
+            "p1": arg.id,
+            "p2": arg.user_id,
+            "p3": arg.token_hash,
+            "p4": arg.last_used_at,
+            "p5": arg.signed_in_with,
         })
 
     def touch_session(self, *, id: uuid.UUID, user_id: uuid.UUID, last_used_at: datetime.datetime) -> None:

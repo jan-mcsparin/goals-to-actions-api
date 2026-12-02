@@ -57,14 +57,27 @@ Signing in again on a device ends that device's earlier session.
 
 Hosted, it runs inside AWS against the hosted database. The founder's account is the user from before sign-in (`FIXED_USER_ID`), named `founder`, so to sign in locally the first time: `uv run python -m app.sign_in.command code founder`.
 
-Two settings, from the environment:
+Three settings, from the environment:
 
 - `APP_ORIGIN`: the app's own origin. Defaults to the dev server, `http://localhost:5173`.
 - `PASSKEY_RP_ID`: the name passkeys are bound to. Defaults to `localhost`; hosted, `goals-to-actions.jan-mcsparin.me`.
+- `LOCAL_SIGN_IN_ORIGIN`: unset, local sign-in is off. See below.
 
-Passkeys need `localhost` or HTTPS on a real name, so locally sign in on the laptop at `http://localhost:5173`. Chrome and Firefox keep a `Secure` cookie on `http://localhost`; Safari may not. A phone pointed at the laptop's address can't sign in: the installed app is tried against the hosted API.
+Passkeys need `localhost` or HTTPS on a real name, so locally sign in on the laptop at `http://localhost:5173`. Chrome and Firefox keep a `Secure` cookie on `http://localhost`; Safari may not.
 
-The passkey steps (`redeemCode`, `addPasskey`, `startSignIn`, `finishSignIn`) work once by design, since a code and a challenge are spent, so they aren't in the repeat test. `signOut` is. Tests make a session row directly and stand in for the library's passkey check.
+### Try it on your phone
+
+A phone on the same Wi-Fi reaches the laptop over plain http, where passkeys can't work, so local sign-in takes a one-time code alone ([ADR-014](../docs/adr/0014-local-sign-in-by-code.md)). Start the API with the phone's address for the app:
+
+```bash
+LOCAL_SIGN_IN_ORIGIN=http://$(scutil --get LocalHostName).local:5173 uv run uvicorn app.main:app --reload
+```
+
+Then start the front end with `npm run dev -- --host`, open `http://<LocalHostName>.local:5173` on the phone, tap **New device? Use a one-time code**, and type a code from `code founder` (or any user). The phone is signed in for 14 days from its last use, in a `session` cookie that isn't `Secure`. Restarted without the setting, `POST /api/sign-in/local` is a 404, writes from that address are refused, and those sessions stop working. The API won't start with it set while `APP_ORIGIN` is https.
+
+The service worker also needs HTTPS, so on the phone this way there's no install and no offline open: those are tried against the hosted app.
+
+The passkey steps (`redeemCode`, `addPasskey`, `startSignIn`, `finishSignIn`) and `signInLocally` work once by design, since a code and a challenge are spent, so they aren't in the repeat test. `signOut` is. Tests make a session row directly and stand in for the library's passkey check.
 
 ## What the offline queue can rely on
 

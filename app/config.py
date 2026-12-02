@@ -1,4 +1,5 @@
 import os
+import re
 from uuid import UUID
 
 # The only place the product name appears in code, as in the front end's config.ts.
@@ -28,7 +29,7 @@ def local_sign_in_origin(given: str | None, app_origin: str) -> str | None:
         return None
     if app_origin.startswith("https://"):
         raise ValueError("LOCAL_SIGN_IN_ORIGIN is for local use only: APP_ORIGIN is https")
-    if not given.startswith("http://") or given.endswith("/"):
+    if not re.fullmatch(r"http://[^/?#\s]+", given):
         raise ValueError(
             "LOCAL_SIGN_IN_ORIGIN is an http origin, e.g. http://MacBook-Pro.local:5173"
         )

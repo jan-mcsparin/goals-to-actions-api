@@ -136,7 +136,11 @@ def current_user_id(
 
 def signed_in_with_of(stored: str) -> SignedInWith:
     """The column's check allows only these two."""
-    return "code" if stored == "code" else "passkey"
+    if stored == "passkey":
+        return "passkey"
+    if stored == "code":
+        return "code"
+    raise ValueError(f"Unknown sign-in method: {stored}")
 
 
 def not_signed_in() -> HTTPException:

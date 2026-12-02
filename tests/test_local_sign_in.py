@@ -63,7 +63,10 @@ def test_the_api_wont_start_with_it_next_to_an_https_app() -> None:
         local_sign_in_origin(PHONE, "https://goals-to-actions.jan-mcsparin.me")
 
 
-@pytest.mark.parametrize("given", ["https://phone.local:5173", "MacBook-Pro.local", PHONE + "/"])
+@pytest.mark.parametrize(
+    "given",
+    ["https://phone.local:5173", "MacBook-Pro.local", PHONE + "/", PHONE + "/app", "http://"],
+)
 def test_it_must_be_an_http_origin(given: str) -> None:
     with pytest.raises(ValueError, match="http origin"):
         local_sign_in_origin(given, "http://localhost:5173")
@@ -215,6 +218,7 @@ def test_signing_out_ends_it_and_clears_its_cookie(
 
     response = phone.post("/api/sign-in/sign-out")
 
-    assert f'{LOCAL_SESSION_COOKIE}="";' in response.headers["set-cookie"]
+    cleared = response.headers.get_list("set-cookie")
+    assert any(cookie.startswith(f'{LOCAL_SESSION_COOKIE}="";') for cookie in cleared)
     phone.cookies.set(LOCAL_SESSION_COOKIE, token)
     assert phone.get("/api/aspirations").status_code == 401

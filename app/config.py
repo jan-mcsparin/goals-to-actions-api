@@ -33,7 +33,8 @@ def local_sign_in_origin(given: str | None, app_origin: str) -> str | None:
         raise ValueError(
             "LOCAL_SIGN_IN_ORIGIN is an http origin, e.g. http://MacBook-Pro.local:5173"
         )
-    return given
+    # Browsers send the host in lower case, whatever case it was typed or named in.
+    return given.lower()
 
 
 LOCAL_SIGN_IN_ORIGIN = local_sign_in_origin(os.environ.get("LOCAL_SIGN_IN_ORIGIN"), APP_ORIGIN)

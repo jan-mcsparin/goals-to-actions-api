@@ -18,7 +18,8 @@ from app.sign_in.session import LOCAL_SESSION_COOKIE, SESSION_COOKIE
 from tests.conftest import PINNED, FixedClock
 
 LOCAL = "/api/sign-in/local"
-PHONE = "http://MacBook-Pro.local:5173"
+# As the browser sends it: the Mac's name, lower-cased.
+PHONE = "http://macbook-pro.local:5173"
 DAY = timedelta(days=1)
 
 
@@ -56,6 +57,12 @@ def test_unset_it_is_off() -> None:
 
 def test_it_takes_the_phones_http_address() -> None:
     assert local_sign_in_origin(PHONE, "http://localhost:5173") == PHONE
+
+
+def test_it_is_read_in_lower_case_as_browsers_send_it() -> None:
+    named = "http://MacBook-Pro.local:5173"
+
+    assert local_sign_in_origin(named, "http://localhost:5173") == PHONE
 
 
 def test_the_api_wont_start_with_it_next_to_an_https_app() -> None:

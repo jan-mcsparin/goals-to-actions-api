@@ -4,7 +4,7 @@ Pure code."""
 from datetime import date, timedelta
 from uuid import UUID
 
-from app.turnover.rework import WeekTask, rework
+from app.turnover.rework import REMOVED_FROM, WeekTask, rework
 
 MON = date(2026, 11, 16)
 TUE, WED, THU, FRI, SAT, SUN = (MON + timedelta(days=n) for n in range(1, 7))
@@ -147,13 +147,31 @@ def test_a_done_task_counts_before_an_open_one() -> None:
     assert result.keys[UUID(int=2)] == (MON, 1)
 
 
-def test_removed_and_surplus_tasks_get_numbers_past_any_in_use() -> None:
+def test_a_surplus_task_gets_a_number_past_any_in_use() -> None:
     week = [task(1, day=MON, done=True), task(2, day=TUE, done=True), task(3, day=THU)]
 
     result = rework(week, slots(1), None, TODAY, taken={(MON, 7)})
 
     assert UUID(int=1) not in result.keys  # already on the new slot
-    assert sorted(result.keys[UUID(int=n)][1] for n in (2, 3)) == [8, 9]
+    assert result.keys[UUID(int=2)] == (MON, 8)  # done: it stays, past the count
+
+
+def test_a_removed_task_gets_a_number_no_count_reaches() -> None:
+    week = [task(1, day=MON, done=True), task(2, day=TUE, done=True), task(3, day=THU)]
+
+    result = rework(week, slots(1), None, TODAY, taken={(MON, 7)})
+
+    assert result.remove == [UUID(int=3)]
+    assert result.keys[UUID(int=3)] == (MON, REMOVED_FROM)
+
+
+def test_a_slot_freed_by_a_removed_task_is_made_when_the_count_goes_up() -> None:
+    lowered = rework([task(1), task(2), task(3)], slots(2), None, TODAY)
+    [removed] = lowered.remove
+
+    raised = rework([task(1), task(2)], slots(4), None, TODAY, taken={lowered.keys[removed]})
+
+    assert raised.make == [(MON, 3), (MON, 4)]
 
 
 def test_no_two_tasks_end_on_one_slot() -> None:

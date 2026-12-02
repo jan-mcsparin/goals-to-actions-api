@@ -34,7 +34,7 @@ References: [`data-model.md`](../../docs/data-model.md#tasks) (tasks, task_weeks
   - `dropTask`.
 - Finishing what `goals-targets` left:
   - pausing, ending or reaching a goal sets its unfinished tasks aside in every open week;
-  - resume, reopen and go again return them: a task whose week is still open goes to that week's bank, and a task added by hand whose week has closed gets a row in the current week's bank;
+  - resume, reopen and go again return them: a task whose week is still open goes to that week's bank, and the goal's sessions and an item's tasks are then placed on later days like new work (#68), and a task added by hand whose week has closed gets a row in the current week's bank;
   - a goal's read gains this week's progress, by count or by amount, and a one-off goal's "Step 3 of 6", which leaves dropped steps out of the total;
   - a task counts for the week of the row it was done in, not the date it was checked off.
 - The unique rule for generated tasks (goal or item, period, number) counts deleted rows, so a deleted session is never made again.

@@ -103,7 +103,7 @@ What changed or was settled while building (the plan is in git history, `tasks/p
 - **"Still matter?" counts rollovers from the week the answer was given in** (a row counts if its week hadn't ended on the day of the answer), so the week the question was answered in still counts when it rolls.
 - **Closing a set-aside generated task** closes it as lapsed with its row left set aside, except a flexible task inside a longer period, which carries a set-aside row into the next week. One added by hand waits.
 - **An edit to a recurring item made nothing and moved nothing,** taking effect from the item's next period. Replaced by [`recurring-edit`](recurring-edit.md) (#49): the open weeks follow the edit. Creating one is the first of its writes to need the phone's time zone (`createRecurringItem` now requires `X-Time-Zone`).
-- **A lowered target soft-deletes the extra open sessions** (the bank first, then the latest day), so the same session isn't made again.
+- **A lowered target soft-deletes the extra open sessions** (the bank first, then the latest day), so the same session isn't made again. Each takes a number no target reaches (from 100), so raising the target again makes the full count (#65).
 - **New operations:** `wrapUpWeek`, `getUpcoming`, `answerStillMatters` (keep, schedule or drop). `Task` gained `atClose` and `stillMatters`.
 - **Not built, by design:** placing anything on a day. `app/planner.py` has `place_new_work`, called with every new task and doing nothing until `planner` (#10).
 

@@ -15,7 +15,7 @@ from app.planner import place_new_work
 from app.tasks.rules import add_row, hide, set_outcome
 from app.turnover.due import ItemSchedule, Slot, fixed_day, goal_slots, item_slots, period_start
 from app.turnover.endings import ending_of, schedule_of
-from app.turnover.rework import WeekTask, rework
+from app.turnover.rework import REMOVED_FROM, WeekTask, rework
 from app.users import lock_user
 from app.weeks import OpenWeeks, current_week, open_weeks
 
@@ -347,7 +347,18 @@ def trim_goal(
             -(row.number or 0),
         )
     )
+    numbers = [
+        number
+        for owner, _, start, number in existing_slots(connection, user_id, week)
+        if owner == goal_id and start == week
+    ]
+    parked = max([*numbers, REMOVED_FROM - 1])
     for row in removable[: max(0, len(found) - sessions)]:
+        # Out of the way, so raising the target again can make this number anew.
+        parked += 1
+        tasks.Querier(connection).set_task_slot(
+            id=row.task_id, user_id=user_id, period_start=week, number=parked
+        )
         hide(connection, user_id, row.task_id)
 
 

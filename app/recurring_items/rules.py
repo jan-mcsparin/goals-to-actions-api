@@ -1,13 +1,14 @@
 """Recurring items: the writes that need more than one query. Each runs inside the caller's
 transaction."""
 
-from datetime import date
+from datetime import date, timedelta
 from uuid import UUID
 
 from sqlalchemy import Connection
 
 from app.db import aspirations, goals, models, recurring_items, task_weeks, tasks
 from app.errors import NotAllowed, NotFound
+from app.planner import place_new_work
 from app.recurring_items.models import NewRecurringItem, RecurringItemEdit, StoredSchedule
 from app.tasks import rules as task_rules
 from app.turnover.endings import schedule_of
@@ -121,10 +122,12 @@ def turn(
     current = open_weeks(today, owner.planned_through_week, owner.closed_through_week).current
     rows = task_rules.item_task_weeks(connection, user_id, item_id)
     if on:
-        task_rules.bring_back(connection, user_id, rows, current, owner.planned_through_week)
+        back = task_rules.bring_back(connection, user_id, rows, current, owner.planned_through_week)
         weeks = open_weeks(today, owner.planned_through_week, owner.closed_through_week)
         # The schedule may have changed while it was off (spec `recurring-edit`, decision 4).
         rework_item(connection, user_id, updated, schedule_of(updated), weeks, today, make=False)
+        # What's still in the bank is placed like a new item's tasks: on later days.
+        place_new_work(connection, user_id, back, today + timedelta(days=1))
         fill_item(connection, user_id, item_id, weeks, today)
     else:
         task_rules.set_aside(connection, user_id, rows, current)

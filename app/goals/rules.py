@@ -2,7 +2,7 @@
 transaction."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import Connection
@@ -23,6 +23,7 @@ from app.db import (
 from app.db.users import GetUserRow
 from app.errors import NotAllowed, NotFound
 from app.goals.models import TYPE_IN_DATABASE, GoalEdit, NewGoal, WeeklyTargetInput
+from app.planner import place_new_work
 from app.tasks import rules as task_rules
 from app.turnover.rules import fill_goal, trim_goal
 from app.users import lock_user
@@ -164,7 +165,11 @@ def change_status(
             task_rules.set_aside(connection, user_id, rows, current)
         elif change.to == "active":
             rows = task_rules.goal_task_weeks(connection, user_id, goal_id)
-            task_rules.bring_back(connection, user_id, rows, current, owner.planned_through_week)
+            back = task_rules.bring_back(
+                connection, user_id, rows, current, owner.planned_through_week
+            )
+            # Placed like a new goal's sessions: on later days, around what's there.
+            place_new_work(connection, user_id, back, today + timedelta(days=1))
             fill_goal(connection, user_id, goal_id, weeks_of(owner, today), today)
     return goal, latest_target(connection, user_id, goal_id)
 

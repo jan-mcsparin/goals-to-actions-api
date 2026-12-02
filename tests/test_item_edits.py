@@ -264,6 +264,17 @@ def test_a_count_lowered_then_raised_has_the_full_count(items_client: TestClient
     assert len(item_tasks(items_client)) == 4
 
 
+def test_a_count_lowered_twice_parks_each_removed_task_apart(items_client: TestClient) -> None:
+    created = create(items_client, stretch(3))
+    lowered = edit(items_client, created, schedule=flexible(2))
+    raised = edit(items_client, lowered, schedule=flexible(3))
+
+    lowered = edit(items_client, raised, schedule=flexible(2))
+    edit(items_client, lowered, schedule=flexible(3))
+
+    assert len(item_tasks(items_client)) == 3
+
+
 def test_lowering_never_removes_tasks_placed_by_hand(
     items_client: TestClient, connection: Connection
 ) -> None:

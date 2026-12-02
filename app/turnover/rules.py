@@ -347,7 +347,11 @@ def trim_goal(
             -(row.number or 0),
         )
     )
-    numbers = [number for _, _, _, number in existing_slots(connection, user_id, week)]
+    numbers = [
+        number
+        for owner, _, start, number in existing_slots(connection, user_id, week)
+        if owner == goal_id and start == week
+    ]
     parked = max([*numbers, REMOVED_FROM - 1])
     for row in removable[: max(0, len(found) - sessions)]:
         # Out of the way, so raising the target again can make this number anew.

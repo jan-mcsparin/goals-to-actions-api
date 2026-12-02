@@ -117,6 +117,19 @@ def test_a_target_lowered_then_raised_has_the_full_count(tasks_client: TestClien
     assert len(sessions(tasks_client, WEEK)) == 4
 
 
+def test_a_target_lowered_twice_parks_each_removed_session_apart(
+    tasks_client: TestClient,
+) -> None:
+    goal = create_goal(tasks_client, lifting())
+    set_target(tasks_client, goal["id"], 2)
+    set_target(tasks_client, goal["id"], 3)
+
+    set_target(tasks_client, goal["id"], 2)  # the second removed session takes a new number
+    set_target(tasks_client, goal["id"], 3)
+
+    assert len(sessions(tasks_client, WEEK)) == 3
+
+
 def test_a_lowered_target_stays_lowered_when_the_week_is_read_again(
     tasks_client: TestClient,
 ) -> None:

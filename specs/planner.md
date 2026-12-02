@@ -33,7 +33,7 @@ References: [`product-rules.md`](../../docs/product-rules.md#planning), [`flows.
 1. **The first placement,** when a week opens (`week-turnover`), in the same transaction. It places the new week's recurring work and may use any day from today on. Opened on Sunday evening, that is the whole week.
 2. **New recurring work,** in the transaction that creates it: a new building goal's sessions, a session added by a raised target, a new or changed recurring item's tasks, and sessions or recurring tasks made fresh when a goal or item comes back. It places only the arriving tasks, on days after today. With no day after today left in the week, they stay in the bank. An edited recurring item's own tasks moving to their new day is the edit's write, not the planner's ([`recurring-edit`](recurring-edit.md)).
 
-It never runs because a slot came free, and never for a carry-over: carry-overs arrive in the bank. A task the person sent to the bank, added to the bank, or got back by resuming a goal stays there until they place it.
+It never runs because a slot came free, and never for a carry-over: carry-overs arrive in the bank. A task the person sent to the bank or added to the bank stays there until they place it. Recurring work brought back by resuming, reopening or going again with a goal, or turning an item back on, is placed like new work, on later days (decided 2026-12-01, #68); a task added by hand brought back that way goes to the bank.
 
 This is why `task_weeks` needs no extra column: the planner only places tasks created in its own transaction.
 

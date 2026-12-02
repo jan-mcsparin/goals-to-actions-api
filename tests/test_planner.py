@@ -325,38 +325,82 @@ def test_a_new_flexible_item_spreads_over_later_days(opened: TestClient) -> None
     assert on_today(opened) == today
 
 
-def test_an_item_turned_off_and_on_gets_its_tasks_back_in_the_bank_and_nothing_new(
+def test_an_item_turned_off_and_on_gets_its_tasks_back_on_later_days_and_nothing_new(
     opened: TestClient,
 ) -> None:
     before = week_tasks(opened)
+    today = on_today(opened)
     stretch = next(task for task in before.values() if task["title"] == "Stretch")
 
     turn(opened, stretch["recurringItemId"], "off")
     turn(opened, stretch["recurringItemId"], "on")
 
-    # Got back, they wait in the bank (flows.md): the planner only places work it just made.
+    # Brought back, they're placed like a new item's tasks: on later days (Jan, Dec 1).
     after = week_tasks(opened)
     assert after.keys() == before.keys()
-    assert [after[i]["plannedDay"] for i, t in before.items() if t["title"] == "Stretch"] == [
-        None,
-        None,
-    ]
+    assert by_title(opened, "Stretch") == ["2026-11-19", "2026-11-21"]
     others = {i: t for i, t in before.items() if t["title"] != "Stretch"}
     assert {i: t for i, t in after.items() if i in others} == others
+    assert on_today(opened) == today
 
 
-def test_a_goal_paused_and_resumed_places_nothing_new(opened: TestClient, work: Connection) -> None:
+@pytest.mark.parametrize("away, back", [("pause", "resume"), ("end", "go-again")])
+def test_a_goal_brought_back_gets_its_sessions_on_later_days_and_nothing_new(
+    opened: TestClient, work: Connection, away: str, back: str
+) -> None:
     today = on_today(opened)
     others = {i: t for i, t in week_tasks(opened).items() if t["title"] != "Be strong"}
+    sessions = {i for i, t in week_tasks(opened).items() if t["title"] == "Be strong"}
 
-    for action in ("pause", "resume"):
+    for action in (away, back):
         response = opened.post(f"/api/goals/{goal_id(work)}/{action}")
         assert response.status_code == 200, response.text
 
     after = week_tasks(opened)
     assert {i: t for i, t in after.items() if t["title"] != "Be strong"} == others
-    assert len(by_title(opened, "Be strong")) == 3
+    assert {i for i, t in after.items() if t["title"] == "Be strong"} == sessions
+    days_back = by_title(opened, "Be strong")
+    assert len(set(days_back)) == 3
+    assert all(day is not None and day != "bank" and day > "2026-11-18" for day in days_back)
     assert on_today(opened) == today
+
+
+def test_a_task_added_by_hand_to_a_goal_comes_back_to_the_bank(
+    opened: TestClient, work: Connection
+) -> None:
+    task_id = uuid4()
+    work.execute(
+        text(
+            "insert into tasks (id, user_id, title, origin, goal_id)"
+            " values (:id, :user_id, 'Buy a belt', 'by_hand', :goal_id)"
+        ),
+        {"id": task_id, "user_id": FIXED_USER_ID, "goal_id": goal_id(work)},
+    )
+    work.execute(
+        text(
+            "insert into task_weeks (id, user_id, task_id, week, planned_day, placed_by_hand)"
+            " values (gen_random_uuid(), :user_id, :task_id, :week, :day, true)"
+        ),
+        {"user_id": FIXED_USER_ID, "task_id": task_id, "week": WEEK, "day": nov(20)},
+    )
+
+    for action in ("pause", "resume"):
+        response = opened.post(f"/api/goals/{goal_id(work)}/{action}")
+        assert response.status_code == 200, response.text
+
+    assert by_title(opened, "Buy a belt") == ["bank"]
+
+
+def test_a_goal_resumed_on_the_weeks_last_day_waits_in_the_bank(
+    opened: TestClient, work: Connection, fixed_clock: FixedClock
+) -> None:
+    fixed_clock.instant = at(nov(22), 12)
+
+    for action in ("pause", "resume"):
+        response = opened.post(f"/api/goals/{goal_id(work)}/{action}")
+        assert response.status_code == 200, response.text
+
+    assert by_title(opened, "Be strong") == ["bank", "bank", "bank"]
 
 
 def test_a_check_off_made_early_leaves_every_other_row_as_it_was(opened: TestClient) -> None:

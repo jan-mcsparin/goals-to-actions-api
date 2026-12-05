@@ -79,11 +79,11 @@ def create(
 
 
 def update(
-    connection: Connection, user_id: UUID, goal_id: UUID, edit: GoalEdit
+    connection: Connection, user_id: UUID, goal_id: UUID, edit: GoalEdit, today: date
 ) -> tuple[models.Goal, models.WeeklyTarget | None]:
     """Changes what the person typed. A goal can stay under its retired aspiration, but can't
-    be moved under one."""
-    lock_user(connection, user_id)
+    be moved under one. An amount target's open sessions follow a new label."""
+    owner = lock_user(connection, user_id)
     queries = goals.Querier(connection)
     goal = queries.get_goal(id=goal_id, user_id=user_id)
     if goal is None:
@@ -109,6 +109,12 @@ def update(
         )
     )
     assert updated is not None
+    weeks = weeks_of(owner, today)
+    for week in (weeks.current, weeks.next) if weeks.next_open else (weeks.current,):
+        new_title = current_title(connection, user_id, updated, week)
+        if new_title is not None:
+            old_title = current_title(connection, user_id, goal, week)
+            rename_sessions(connection, user_id, goal_id, week, old_title, new_title)
     return updated, latest_target(connection, user_id, goal_id)
 
 

@@ -3,6 +3,6 @@
 - [x] 1. The rule: `session_title` and its table test
 - [x] 2. New sessions take it
 - [x] 3. A unit or kind change renames open sessions
-- [ ] 4. A goal rename renames an amount target's open sessions
+- [x] 4. A goal rename renames an amount target's open sessions
 - [ ] 5. Contract and docs (API and docs repo)
 - [ ] Checkpoint: full checks by a Sonnet agent; review, then the PRs

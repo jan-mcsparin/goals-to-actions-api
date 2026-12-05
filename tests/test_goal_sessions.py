@@ -359,3 +359,43 @@ def test_renaming_sessions_is_audited_as_setting_the_target(
         "create goal",
         "set weekly target",
     ]
+
+
+def rename_goal(client: TestClient, goal: dict[str, Any], label: str) -> None:
+    edit = {"label": label, "measurableLine": goal["measurableLine"]}
+    response = client.patch(f"/api/goals/{goal['id']}", json=edit)
+    assert response.status_code == 200, response.text
+
+
+def test_renaming_an_amount_goal_renames_its_open_sessions(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    goal = create_goal(tasks_client, lifting(label="Run: 10k", weeklyTarget=RUNNING))
+    first, second = (task["id"] for task in sessions(tasks_client, WEEK))
+    check_off(tasks_client, first)
+
+    rename_goal(tasks_client, goal, "Run: 10k under 50")
+
+    found = {task["id"]: task["title"] for task in sessions(tasks_client, WEEK)}
+    assert found == {first: "Run: 10k", second: "Run: 10k under 50"}
+    assert [row.action for row in audit_rows(connection, second)] == ["create goal", "update goal"]
+
+
+def test_renaming_a_count_goal_leaves_its_sessions_alone(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+
+    rename_goal(tasks_client, goal, "Be stronger")
+
+    assert titles(tasks_client, WEEK) == ["Lifting session"] * 3
+
+
+def test_renaming_an_amount_goal_on_sunday_evening_renames_both_weeks(
+    tasks_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    goal = create_goal(tasks_client, lifting(label="Run: 10k", weeklyTarget=RUNNING))
+    fixed_clock.instant = SUNDAY_EVENING
+
+    rename_goal(tasks_client, goal, "Run")
+
+    assert titles(tasks_client, WEEK) == ["Run"] * 2
+    assert titles(tasks_client, NEXT_WEEK) == ["Run"] * 2

@@ -46,7 +46,11 @@ WRITES: dict[str, Callable[[Connection], object]] = {
         tx, FIXED_USER_ID, uuid4(), NEW_GOAL, date(2026, 11, 16)
     ),
     "update goal": lambda tx: goal_rules.update(
-        tx, FIXED_USER_ID, uuid4(), GoalEdit(label="Move", measurable_line="Keys handed in")
+        tx,
+        FIXED_USER_ID,
+        uuid4(),
+        GoalEdit(label="Move", measurable_line="Keys handed in"),
+        date(2026, 11, 16),
     ),
     "set weekly target": lambda tx: goal_rules.set_weekly_target(
         tx,

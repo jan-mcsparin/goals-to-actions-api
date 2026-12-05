@@ -450,6 +450,22 @@ class ListWeekTasksRow(pydantic.BaseModel):
     carried_over: int
 
 
+RENAME_GOAL_OPEN_SESSIONS = """-- name: rename_goal_open_sessions \\:exec
+update tasks set title = :p1
+where goal_id = :p2 and user_id = :p3 and origin = 'weekly_target'
+  and period_start = :p4\\:\\:date and title = :p5 and state = 'open'
+  and deleted_at is null
+"""
+
+
+class RenameGoalOpenSessionsParams(pydantic.BaseModel):
+    new_title: str
+    goal_id: Optional[uuid.UUID]
+    user_id: uuid.UUID
+    week: datetime.date
+    old_title: str
+
+
 RENAME_ITEM_OPEN_TASKS = """-- name: rename_item_open_tasks \\:exec
 update tasks set title = :p3
 where recurring_item_id = :p1 and user_id = :p2 and state = 'open' and deleted_at is null
@@ -851,6 +867,15 @@ class Querier:
                 rolled_since_answer=row[29],
                 carried_over=row[30],
             )
+
+    def rename_goal_open_sessions(self, arg: RenameGoalOpenSessionsParams) -> None:
+        self._conn.execute(sqlalchemy.text(RENAME_GOAL_OPEN_SESSIONS), {
+            "p1": arg.new_title,
+            "p2": arg.goal_id,
+            "p3": arg.user_id,
+            "p4": arg.week,
+            "p5": arg.old_title,
+        })
 
     def rename_item_open_tasks(self, *, recurring_item_id: Optional[uuid.UUID], user_id: uuid.UUID, title: str) -> None:
         self._conn.execute(sqlalchemy.text(RENAME_ITEM_OPEN_TASKS), {"p1": recurring_item_id, "p2": user_id, "p3": title})

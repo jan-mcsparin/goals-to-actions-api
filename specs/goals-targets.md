@@ -92,3 +92,10 @@ Every goal route needs the `X-Time-Zone` header and returns the goal: `id`, `asp
 - "The current week" after a wrap-up, when `week-turnover` adds `closed_through_week` to `target_week`.
 - Pausing an aspiration's recurring items on retire (`recurring-items`).
 - `listAspirations` still returns aspirations alone. The Aspirations tab and an aspiration's page can draw their goals from `listGoals`; whether either needs a combined read is settled when the front end wires them. Settled for its #41 (issue #26): no combined read; each listed goal carries its `progress`, so the counts come in the same call.
+
+## Changed by #71 (2026-12-04)
+
+Spec [`session-names`](session-names.md), from the design review (table F, H5).
+
+- **A session is named by its target** (`app/goals/sessions.py`): a count target's unit in the singular ("lifting sessions" → "Lifting session"), an amount target's goal label. Stored on the task when it's made, as before.
+- **A unit or kind change** (`setWeeklyTarget`) renames the target week's open sessions still titled what the old target named them. **A goal rename** (`updateGoal`) does the same in each open week whose target is an amount. A session renamed by hand, done, dropped or lapsed keeps its title; so do sessions made before this shipped.

@@ -77,7 +77,7 @@ def update_goal(
     goal_id: UUID, body: GoalEdit, database: CurrentDatabase, user_id: CurrentUserId, today: Today
 ) -> Goal:
     with database.transaction(user_id, "update goal") as connection:
-        row, target = rules.update(connection, user_id, goal_id, body)
+        row, target = rules.update(connection, user_id, goal_id, body, today)
     return Goal.from_row(row, target, today)
 
 

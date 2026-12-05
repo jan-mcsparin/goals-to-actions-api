@@ -10,10 +10,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Connection, text
 
 from tests.conftest import FixedClock
+from tests.test_aspirations import audit_rows
 from tests.test_check_off import check_off
 from tests.test_goals import ZONE, create_goal, lifting, save_goal
 from tests.test_milestones import page
 from tests.test_task_moves import drop, place, to_bank
+from tests.test_tasks import add_task
 
 WEEK = date(2026, 11, 16)
 NEXT_WEEK = date(2026, 11, 23)
@@ -300,3 +302,170 @@ def test_a_paused_goal_has_no_count(tasks_client: TestClient) -> None:
         json={"kind": "count", "sessions": 4, "unit": "lifting sessions"},
     )
     assert response.json()["sessionsThisWeek"] is None
+
+
+def titles(client: TestClient, week: date) -> list[str]:
+    return [task["title"] for task in sessions(client, week)]
+
+
+RUNNING = {"kind": "amount", "sessions": 2, "amount": 25, "unit": "miles"}
+
+
+def test_a_count_goals_sessions_are_named_after_its_unit(tasks_client: TestClient) -> None:
+    create_goal(tasks_client, lifting())
+
+    assert titles(tasks_client, WEEK) == ["Lifting session"] * 3
+
+
+def test_an_amount_goals_sessions_are_named_after_the_goal(tasks_client: TestClient) -> None:
+    create_goal(tasks_client, lifting(label="Run: 10k", weeklyTarget=RUNNING))
+
+    assert titles(tasks_client, WEEK) == ["Run: 10k"] * 2
+
+
+def test_a_week_opened_on_sunday_evening_names_its_sessions_after_the_unit(
+    tasks_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    create_goal(tasks_client, lifting())
+    fixed_clock.instant = SUNDAY_EVENING
+
+    assert titles(tasks_client, NEXT_WEEK) == ["Lifting session"] * 3
+
+
+def test_a_raised_targets_new_session_is_named_after_the_unit(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+
+    set_target(tasks_client, goal["id"], 4)
+
+    assert titles(tasks_client, WEEK) == ["Lifting session"] * 4
+
+
+def change_target(client: TestClient, goal_id: str, target: dict[str, Any]) -> None:
+    response = client.put(f"/api/goals/{goal_id}/weekly-target", json=target)
+    assert response.status_code == 200, response.text
+
+
+GYM = {"kind": "count", "sessions": 3, "unit": "gym sessions"}
+
+
+def test_a_new_unit_renames_the_open_sessions(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+
+    change_target(tasks_client, goal["id"], GYM)
+
+    assert titles(tasks_client, WEEK) == ["Gym session"] * 3
+
+
+def test_a_new_unit_leaves_done_dropped_and_renamed_sessions_alone(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    goal = create_goal(tasks_client, lifting(weeklyTarget=GYM | {"sessions": 4}))
+    ids = [task["id"] for task in sessions(tasks_client, WEEK)]
+    first, second, third, _ = ids
+    check_off(tasks_client, first)
+    assert drop(tasks_client, second).status_code == 200
+    connection.execute(text("update tasks set title = 'Heavy day' where id = :id"), {"id": third})
+
+    change_target(tasks_client, goal["id"], {"kind": "count", "sessions": 4, "unit": "lifts"})
+
+    found: dict[str, str] = dict(
+        connection.execute(
+            text("select id::text, title from tasks where id::text = any(:ids)"), {"ids": ids}
+        ).all()
+    )
+    assert [found[task_id] for task_id in ids] == [
+        "Gym session",
+        "Gym session",
+        "Heavy day",
+        "Lift",
+    ]
+
+
+def test_a_unit_changed_on_sunday_evening_renames_next_weeks_sessions_only(
+    tasks_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    goal = create_goal(tasks_client, lifting())
+    fixed_clock.instant = SUNDAY_EVENING
+
+    change_target(tasks_client, goal["id"], GYM)
+
+    assert titles(tasks_client, WEEK) == ["Lifting session"] * 3
+    assert titles(tasks_client, NEXT_WEEK) == ["Gym session"] * 3
+
+
+def test_count_to_amount_and_back_renames_the_open_sessions(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting(label="Run: 10k", weeklyTarget=GYM))
+
+    change_target(tasks_client, goal["id"], RUNNING | {"sessions": 3})
+    assert titles(tasks_client, WEEK) == ["Run: 10k"] * 3
+
+    change_target(tasks_client, goal["id"], {"kind": "count", "sessions": 3, "unit": "runs"})
+    assert titles(tasks_client, WEEK) == ["Run"] * 3
+
+
+def test_renaming_sessions_is_audited_as_setting_the_target(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    goal = create_goal(tasks_client, lifting())
+    session = sessions(tasks_client, WEEK)[0]
+
+    change_target(tasks_client, goal["id"], GYM)
+
+    assert [row.action for row in audit_rows(connection, session["id"])] == [
+        "create goal",
+        "set weekly target",
+    ]
+
+
+def rename_goal(client: TestClient, goal: dict[str, Any], label: str) -> None:
+    edit = {"label": label, "measurableLine": goal["measurableLine"]}
+    response = client.patch(f"/api/goals/{goal['id']}", json=edit)
+    assert response.status_code == 200, response.text
+
+
+def test_renaming_an_amount_goal_renames_its_open_sessions(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    goal = create_goal(tasks_client, lifting(label="Run: 10k", weeklyTarget=RUNNING))
+    first, second = (task["id"] for task in sessions(tasks_client, WEEK))
+    check_off(tasks_client, first)
+
+    rename_goal(tasks_client, goal, "Run: 10k under 50")
+
+    found = {task["id"]: task["title"] for task in sessions(tasks_client, WEEK)}
+    assert found == {first: "Run: 10k", second: "Run: 10k under 50"}
+    assert [row.action for row in audit_rows(connection, second)] == ["create goal", "update goal"]
+
+
+def test_renaming_a_count_goal_leaves_its_sessions_alone(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+
+    rename_goal(tasks_client, goal, "Be stronger")
+
+    assert titles(tasks_client, WEEK) == ["Lifting session"] * 3
+
+
+def test_renaming_an_amount_goal_on_sunday_evening_renames_both_weeks(
+    tasks_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    goal = create_goal(tasks_client, lifting(label="Run: 10k", weeklyTarget=RUNNING))
+    fixed_clock.instant = SUNDAY_EVENING
+
+    rename_goal(tasks_client, goal, "Run")
+
+    assert titles(tasks_client, WEEK) == ["Run"] * 2
+    assert titles(tasks_client, NEXT_WEEK) == ["Run"] * 2
+
+
+def test_a_new_unit_leaves_a_task_added_by_hand_under_the_goal_alone(
+    tasks_client: TestClient,
+) -> None:
+    goal = create_goal(tasks_client, lifting())
+    add_task(tasks_client, title="Lifting session", goalId=goal["id"])
+
+    change_target(tasks_client, goal["id"], GYM)
+
+    week = tasks_client.get(f"/api/weeks/{WEEK}").json()["tasks"]
+    by_hand = [task["title"] for task in week if task["origin"] == "byHand"]
+    assert by_hand == ["Lifting session"]
+    assert titles(tasks_client, WEEK) == ["Gym session"] * 3

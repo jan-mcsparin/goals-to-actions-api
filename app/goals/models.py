@@ -166,7 +166,13 @@ class WeeklyTargetInput(ApiModel):
     sessions: Annotated[int, Field(ge=1, le=14)]
     amount: Annotated[float | None, Field(gt=0, le=1_000_000)] = None
     unit: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), NoNul
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+        NoNul,
+        Field(
+            description="Plural, as in '3 lifting sessions'. A count target's sessions are"
+            " named after it in the singular."
+        ),
     ]
 
     @model_validator(mode="after")

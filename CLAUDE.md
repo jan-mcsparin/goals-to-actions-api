@@ -40,6 +40,7 @@ app/
     week.py        tasks/ only: the week read, and the task as every task write returns it
     progress.py    tasks/ only: what goal reads count from tasks (this week's progress, a one-off goal's steps)
     record.py      quitting/ only: a quitting goal's days and run, for its writes, its page and the week read
+    sessions.py    goals/ only: what a goal's sessions are called (pure)
 bin/dbmate       dbmate in its container; `--test` for the test database
 db/
   migrations/    one SQL file per change, up and down; sqlc's schema too

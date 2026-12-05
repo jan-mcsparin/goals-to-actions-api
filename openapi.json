@@ -2819,6 +2819,7 @@
             "type": "integer"
           },
           "unit": {
+            "description": "Plural, as in '3 lifting sessions'. A count target's sessions are named after it in the singular.",
             "maxLength": 100,
             "minLength": 1,
             "title": "Unit",

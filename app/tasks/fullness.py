@@ -61,7 +61,9 @@ def expecting(
     change takes effect this week or next at the latest (`target_week`), so every later week
     has the same targets."""
     return Expecting(
-        goals=active_goals(connection, user_id, from_week),
+        goals=[
+            (goal, target.sessions) for goal, target in active_goals(connection, user_id, from_week)
+        ],
         items=list(recurring_items.Querier(connection).list_recurring_items(user_id=user_id)),
         hand=list(
             tasks.Querier(connection).list_pinned_or_due(

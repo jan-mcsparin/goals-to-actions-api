@@ -1,7 +1,8 @@
-# planner-one-per-day: One session per goal or item per day (#70)
+# session-names: Name goal sessions after the target's unit (#71)
 
-- [x] 1. The pure rule
-- [x] 2. Make only what fits, from one first day
-- [x] 3. `sessionsThisWeek` on createGoal and setWeeklyTarget
-- [x] 4. Docs and the check
-- [ ] Review, then the PR
+- [x] 1. The rule: `session_title` and its table test
+- [x] 2. New sessions take it
+- [x] 3. A unit or kind change renames open sessions
+- [x] 4. A goal rename renames an amount target's open sessions
+- [x] 5. Contract and docs (API and docs repo)
+- [x] Checkpoint: full checks by a Sonnet agent; review, then the PRs

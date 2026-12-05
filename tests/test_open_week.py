@@ -85,9 +85,9 @@ def test_the_first_request_in_a_week_opens_it(work: Connection) -> None:
 
     titles = [(row.title, row.number) for row in rows(work, WEEK)]
     assert titles == [
-        ("Be strong", 1),
-        ("Be strong", 2),
-        ("Be strong", 3),
+        ("Lifting session", 1),
+        ("Lifting session", 2),
+        ("Lifting session", 3),
         ("Stretch", 1),
         ("Stretch", 2),
     ]
@@ -138,7 +138,7 @@ def test_a_goal_started_on_saturday_gets_two_sessions(work: Connection) -> None:
 
     catch_up(work, FIXED_USER_ID, at(date(2026, 11, 21), 9))
 
-    assert [row.number for row in rows(work, WEEK) if row.title == "Be strong"] == [1, 2]
+    assert [row.number for row in rows(work, WEEK) if row.title == "Lifting session"] == [1, 2]
 
 
 def test_a_task_now_due_gets_a_row_in_the_bank(work: Connection) -> None:

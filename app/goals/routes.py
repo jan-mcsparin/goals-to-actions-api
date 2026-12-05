@@ -19,6 +19,8 @@ from app.milestones.models import GoalPage
 from app.milestones.page import goal_page
 from app.schemas import NOT_ALLOWED, NOT_FOUND
 from app.tasks import progress
+from app.tasks import rules as task_rules
+from app.tasks.models import StepOrder
 from app.turnover.dependencies import Today
 
 router = APIRouter(prefix="/goals", tags=["goals"])
@@ -134,6 +136,21 @@ def mark_goal_reached(
     goal_id: UUID, database: CurrentDatabase, user_id: CurrentUserId, today: Today
 ) -> Goal:
     return change_status(database, user_id, goal_id, rules.MARK_REACHED, "mark goal reached", today)
+
+
+@router.post("/{goal_id}/steps/reorder", responses=NOT_FOUND | NOT_ALLOWED)
+def reorder_steps(
+    goal_id: UUID,
+    body: StepOrder,
+    database: CurrentDatabase,
+    user_id: CurrentUserId,
+    today: Today,
+) -> GoalPage:
+    """A one-off goal's steps in a new hand order. Needs a connection, as reordering milestones
+    does."""
+    with database.transaction(user_id, "reorder steps") as connection:
+        task_rules.reorder_steps(connection, user_id, goal_id, body)
+        return goal_page(connection, user_id, goal_id, today)
 
 
 @router.post("/{goal_id}/reopen", responses=NOT_FOUND | NOT_ALLOWED)

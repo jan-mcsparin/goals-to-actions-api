@@ -59,7 +59,8 @@ def update(
     connection: Connection, user_id: UUID, item_id: UUID, edit: RecurringItemEdit, today: date
 ) -> models.RecurringItem:
     """Changes the name, the aspiration, the schedule and the start. An item can stay under
-    its retired aspiration, but can't be moved under one. Its open tasks take the new name, and
+    its retired aspiration, but can't be moved under one. Its open tasks take the new name (but
+    one renamed by hand keeps its own), and
     when the schedule changed, an active item's work in the open weeks follows it (spec
     `recurring-edit`). Sent again, it changes nothing more."""
     owner = lock_user(connection, user_id)
@@ -86,7 +87,7 @@ def update(
     )
     assert updated is not None
     tasks.Querier(connection).rename_item_open_tasks(
-        recurring_item_id=item_id, user_id=user_id, title=updated.name
+        recurring_item_id=item_id, user_id=user_id, old_title=item.name, new_title=updated.name
     )
     before = schedule_of(item)
     if updated.active and schedule_of(updated) != before:

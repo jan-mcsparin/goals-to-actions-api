@@ -51,3 +51,8 @@ where task_weeks.user_id = $2 and task_weeks.deleted_at is null and task_weeks.t
 -- name: MoveTaskWeek :exec
 update task_weeks set week = $3, planned_day = $4, placed_by_hand = true
 where id = $1 and user_id = $2 and deleted_at is null and outcome is null;
+
+-- A step sent Later: its row in play goes, as if the week never had it (spec `task-edit` 3).
+-- name: DeleteTaskWeek :exec
+update task_weeks set deleted_at = now()
+where id = $1 and user_id = $2 and deleted_at is null;

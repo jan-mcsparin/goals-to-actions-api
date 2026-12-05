@@ -1,41 +1,34 @@
-# Implementation Plan: Name goal sessions after the target's unit (#71)
+# Implementation Plan: What the task sheet needs from the API (#72)
 
-Spec: [`specs/session-names.md`](../specs/session-names.md). Tasks: [`todo.md`](todo.md). (Plans for earlier specs are in git history.)
+Spec: [`specs/task-edit.md`](../specs/task-edit.md). Tasks: [`todo.md`](todo.md). (Plans for earlier specs are in git history.)
 
 ## Overview
 
-A goal session is titled with the goal's label (`make_sessions` passes `goal.label` to `add_generated`). A count target's sessions should read as its unit in the singular ("Lifting session"); an amount target's keep the label. A change of unit, kind or (for amount) label renames the open sessions that still carry the old generated title.
+The front end's task sheet (#112) needs five things the API doesn't do yet: `updateTask` safe to queue, swap across weeks, a step into the bank or back to Later, steps in a hand order, and a hand rename that survives an edit to its recurring item. Everything else the sheet does already exists.
 
-One PR in the API, branch `session-names`, closing #71. One query added, no migration. A docs-repo PR for `data-model.md` and the goals check.
+One PR in the API, branch `task-edit` (stacked on the spec PR #83), Part of #72 until the docs land. One migration (`tasks.step_position`). A parent-repo PR for `data-model.md` and `flows.md`.
 
 ## Architecture decisions
 
-- **Decisions 2 and 3 settled with Jan, 2026-12-04, as recommended:** sessions made before this ships keep their titles; the API works the title out and stores it on the task.
-- **`session_title(kind, unit, label)` is pure** (`app/goals/sessions.py`), so one rule serves making and renaming.
-- **Renaming is by title match, week by week.** For each open week from the changed one on, the old title is `session_title` of the target in force there before the save, the new title of the one in force after. One query renames a goal's open `weekly_target` sessions for that week whose title is the old one. A session renamed by hand (#72) or made before this ships doesn't match, so it stays.
-- **A goal rename** uses the same query with the old and new label, in each open week whose target is an amount. `update` takes `today` (the route already has it) to know the open weeks.
+- **Decisions 1, 2, 5, 6 settled with Jan, 2026-12-05.** Decision 3 (the phone lists next week's bank first) is the front end's. **Decision 4 taken as recommended:** Later deletes the row in play.
+- **Three small changes to the spec, for approval here:**
+  1. **No 409 for a `timeOfDay` on a task with no day.** A task in the bank can already have a time (`addTask` allows it), and the rule would force the phone to send place before edit. Nothing needs it.
+  2. **No `position` field on the steps the goal page returns.** The list comes back in hand order, which is all the phone needs for ↑ ↓.
+  3. **A cross-week swap sent twice gives the same answer.** After the first, the bank task's row has left `bankWeek`, so `row_in_week` would 409 and fail `test_repeats.py`. The swap first checks whether it is already done (this task in `week`'s bank, the bank task on `day`, placed by hand) and returns.
+- **Steps get a position when they're added** (`add`, under a one-off goal: last + 1). Dropped and done steps keep theirs; a deleted step leaves a gap, which ordering doesn't mind. Positions are unique per goal among undeleted steps, deferrable, as milestones' are.
+- **`reorderSteps` mirrors `reorderMilestones`**: user lock, the goal must exist, the list must be exactly the goal's undeleted steps (dropped ones included, since the page lists them).
 
 ## Tasks
 
-1. **The rule.** `session_title` and the singular rule; a table test. (XS)
-2. **New sessions take it.** `make_sessions` takes the title; `active_goals` hands back the target, `fill_goal` already has it. Tests: a count goal made mid-week, an amount goal, a week opened on Sunday evening, a raised target; existing tests that expect the label updated. (S)
-3. **A unit or kind change renames.** `RenameGoalOpenSessions` in `db/queries/tasks.sql`, `sqlc generate`; `set_weekly_target` renames per open week. Tests: unit change in both open weeks; a done, a dropped and a hand-renamed one stay; count → amount and back; the audit action is `set weekly target`. (M)
-4. **A goal rename renames amount sessions.** `update` takes `today`; tests: amount goal's open sessions follow the label, a count goal's don't; audit action `update goal`. (S)
-5. **Contract and docs.** `WeeklyTargetInput.unit` description, `openapi.json`; `specs/goals-targets.md` and `week-turnover.md` As built lines, `specs/README.md` row; this spec's status. Docs repo (own branch and PR): `data-model.md` (unit names sessions; a session's title), `checks/02-goals.md` (sessions read "Lifting session"). (S)
+1. **`updateTask` is queueable.** `update` refuses (409) a task that isn't open; the route declares `NOT_ALLOWED`. Tests: rename a done, a dropped and a lapsed task → 409; a deleted one → 404; twice is one change. `test_queued_writes.py` gains `updateTask`; `specs/tasks-week.md` lists it. (S)
+2. **A hand rename survives an item edit.** `RenameItemOpenTasks` also matches the old title; `recurring_items/rules.py` passes it. `sqlc generate`. Test: two open tasks of an item, one renamed by hand; edit the item's name → only the other takes it; edit its schedule only → the hand name stays. (S)
+3. **Swap across weeks.** `Swap.bank_week` (optional, empty = `week`); `swap` takes the bank row from `bank_week`; when the weeks differ, the bank task must be added by hand (409 otherwise) and its row moves to `week` on the day, placed by hand (`move_task_week`); the already-swapped check (decision 3 above). Tests: next-week task ↔ this week's by-hand bank task; a goal session from this week's bank refused; next week not open refused; a day before today refused; sent twice, same answer. (M)
+4. **A waiting step goes to the bank.** `move_to_bank` with no row in play: a by-hand open task gets a row in the current week's bank, set aside under a goal that isn't active; `week` isn't checked. Tests: a waiting step to the bank; under a paused goal, set aside; a done task 409. (S)
+5. **Later.** `POST /tasks/{id}/later` (`sendTaskLater`): a step's row in play is deleted (soft, `deleted_at`), so it waits again; 409 for a task that isn't a step, a done one, or one in a closed week; sent again on a waiting step, nothing changes. Queueable: `test_queued_writes.py`, `test_repeats.py`, `test_other_user.py` where it applies, `specs/tasks-week.md`. (M)
+6. **Steps keep a hand order.** Migration `tasks.step_position` (check ≥ 1, unique per goal among undeleted rows, deferrable; existing steps numbered by `created_at`); `add` sets it; `ListSteps` orders by it; `POST /goals/{id}/steps/reorder` (`reorderSteps`). Tests: new steps go last; reorder; a wrong list 409; another user's goal 404; twice is the same; a line in `test_user_lock.py`; the migration numbers existing steps (up and down). (M)
+7. **Contract and docs.** `openapi.json`; `moveTaskToBank`, `updateTask` and `Swap.bankWeek` descriptions; `specs/README.md` row and spec status (built, with the three changes above). Parent repo (own branch and PR): `data-model.md` (`step_position`, a step's three places), `flows.md` (a one-off goal's steps: bank, Later, order; the task sheet's swap across weeks). (S)
 
 ## Checkpoints
 
-- After each task: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy .`, the touched tests.
-- After task 5: the full suite, run by a Sonnet agent; then review, the PRs, and #71 on the project board.
-
-## Risks
-
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| A unit that singularises badly ("series" → "Sery") | Low | The person can type the singular; the title is only text. |
-| Two weeks with different targets get one rename | Med | Rename per week, from that week's own old and new target. |
-| Tests elsewhere assert a session's title is the goal label | Low | Found by the full suite in task 2; updated there. |
-
-## Open questions
-
-None.
+- After each task: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`, the touched tests.
+- After task 7: the full suite by a Sonnet agent; then review and the PRs. Then the front end's plan starts (it needs the regenerated `openapi.json`).

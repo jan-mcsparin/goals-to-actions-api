@@ -2029,6 +2029,25 @@
         "title": "SignedChallenge",
         "type": "object"
       },
+      "StepOrder": {
+        "description": "Every step a one-off goal's page lists (done ones too, not dropped ones), first first.",
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "StepOrder",
+        "type": "object"
+      },
       "Swap": {
         "description": "The task in the route goes to the bank; the bank task goes onto the day.",
         "properties": {
@@ -2037,13 +2056,26 @@
             "title": "Banktaskid",
             "type": "string"
           },
+          "bankWeek": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The bank task's week, when it's another: this week's bank, for a task in next week. Only a task added by hand moves weeks. Empty means `week`.",
+            "title": "Bankweek"
+          },
           "day": {
             "format": "date",
             "title": "Day",
             "type": "string"
           },
           "week": {
-            "description": "The week the change was made in. Refused once either task has left it.",
+            "description": "The week the change was made in: the day's. Refused once either task has left it.",
             "format": "date",
             "title": "Week",
             "type": "string"
@@ -2376,7 +2408,7 @@
       "ToBank": {
         "properties": {
           "week": {
-            "description": "The week the change was made in. Refused once the task has left it.",
+            "description": "The week the change was made in. Refused once the task has left it. Not checked for a waiting task: the phone sends the current week.",
             "format": "date",
             "title": "Week",
             "type": "string"
@@ -4532,6 +4564,97 @@
         ]
       }
     },
+    "/api/goals/{goal_id}/steps/reorder": {
+      "post": {
+        "description": "A one-off goal's steps in a new hand order. Needs a connection, as reordering milestones\ndoes.",
+        "operationId": "reorderSteps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "goal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Goal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-time-zone",
+            "required": true,
+            "schema": {
+              "title": "X-Time-Zone",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "No such row, or it belongs to someone else."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "The rules don't allow this change."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Reorder Steps",
+        "tags": [
+          "goals"
+        ]
+      }
+    },
     "/api/goals/{goal_id}/urges/{day}": {
       "put": {
         "description": "How strong the urge was that day. Rating again replaces it. Never asked for.",
@@ -5245,7 +5368,7 @@
         ]
       },
       "patch": {
-        "description": "Changes the item, sent whole. Its open tasks are renamed. When the schedule changes,\nthis week's tasks, and next week's once it's open, follow it: a fixed-day task moves to\nits new day from today on, missing ones are added on later days, and extra open ones are\nremoved. A task placed by hand or done stays.",
+        "description": "Changes the item, sent whole. Its open tasks are renamed, but one renamed by hand keeps\nits own. When the schedule changes,\nthis week's tasks, and next week's once it's open, follow it: a fixed-day task moves to\nits new day from today on, missing ones are added from today on, and extra open ones are\nremoved. A task placed by hand or done stays.",
         "operationId": "updateRecurringItem",
         "parameters": [
           {
@@ -5994,6 +6117,7 @@
         ]
       },
       "patch": {
+        "description": "Title, due date and time, sent whole; where the task is doesn't change. Safe to queue:\nrefused once the task is done, dropped or lapsed.",
         "operationId": "updateTask",
         "parameters": [
           {
@@ -6037,6 +6161,16 @@
               }
             },
             "description": "No such row, or it belongs to someone else."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "The rules don't allow this change."
           },
           "422": {
             "content": {
@@ -6153,7 +6287,7 @@
     },
     "/api/tasks/{task_id}/bank": {
       "post": {
-        "description": "Back to the bank: the day is cleared, and nothing else changes.",
+        "description": "Back to the bank: the day is cleared, and nothing else changes. A waiting task (a\none-off goal's step with no week) goes in the current week's bank.",
         "operationId": "moveTaskToBank",
         "parameters": [
           {
@@ -6163,6 +6297,15 @@
             "schema": {
               "format": "uuid",
               "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-time-zone",
+            "required": true,
+            "schema": {
+              "title": "X-Time-Zone",
               "type": "string"
             }
           }
@@ -6390,6 +6533,78 @@
           }
         ],
         "summary": "Drop Task",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/tasks/{task_id}/later": {
+      "post": {
+        "description": "A one-off goal's step leaves its week, from a day or the bank, and waits on the goal\nagain. Only a step that isn't done. Safe to queue.",
+        "operationId": "sendTaskLater",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "No such row, or it belongs to someone else."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "The rules don't allow this change."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Send Task Later",
         "tags": [
           "tasks"
         ]

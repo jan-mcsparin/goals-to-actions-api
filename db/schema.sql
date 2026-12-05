@@ -407,6 +407,7 @@ CREATE TABLE public.tasks (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
+    step_position integer,
     CONSTRAINT tasks_done_has_completion CHECK ((((state = 'done'::text) = (completed_on IS NOT NULL)) AND ((completed_on IS NULL) = (completed_at IS NULL)) AND ((value_logged IS NULL) OR (state = 'done'::text)))),
     CONSTRAINT tasks_generated_has_period CHECK ((((origin = 'by_hand'::text) = (period_start IS NULL)) AND ((period_start IS NULL) = (number IS NULL)))),
     CONSTRAINT tasks_goal_or_item CHECK (((goal_id IS NULL) OR (recurring_item_id IS NULL))),
@@ -414,6 +415,7 @@ CREATE TABLE public.tasks (
     CONSTRAINT tasks_number_check CHECK ((number >= 1)),
     CONSTRAINT tasks_origin_check CHECK ((origin = ANY (ARRAY['by_hand'::text, 'weekly_target'::text, 'recurring_item'::text]))),
     CONSTRAINT tasks_state_check CHECK ((state = ANY (ARRAY['open'::text, 'done'::text, 'dropped'::text, 'lapsed'::text]))),
+    CONSTRAINT tasks_step_position_check CHECK ((step_position >= 1)),
     CONSTRAINT tasks_time_kind_and_time CHECK (((time_kind IS NULL) = (time_of_day IS NULL))),
     CONSTRAINT tasks_time_kind_check CHECK ((time_kind = ANY (ARRAY['by'::text, 'at'::text]))),
     CONSTRAINT tasks_title_not_blank CHECK ((btrim(title) <> ''::text)),
@@ -663,14 +665,6 @@ ALTER TABLE ONLY public.sign_in_codes
 
 
 --
--- Name: task_weeks task_weeks_one_per_week; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.task_weeks
-    ADD CONSTRAINT task_weeks_one_per_week UNIQUE (task_id, week);
-
-
---
 -- Name: task_weeks task_weeks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -761,6 +755,20 @@ CREATE INDEX sign_in_challenges_expires_at ON public.sign_in_challenges USING bt
 --
 
 CREATE UNIQUE INDEX task_weeks_one_in_play ON public.task_weeks USING btree (task_id) WHERE ((outcome IS NULL) AND (deleted_at IS NULL));
+
+
+--
+-- Name: task_weeks_one_per_week; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX task_weeks_one_per_week ON public.task_weeks USING btree (task_id, week) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: tasks_step_position_unique; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX tasks_step_position_unique ON public.tasks USING btree (goal_id, step_position) WHERE ((deleted_at IS NULL) AND (state <> 'dropped'::text));
 
 
 --
@@ -1218,4 +1226,6 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261121000200'),
     ('20261121000300'),
     ('20261201000000'),
-    ('20261201000100');
+    ('20261201000100'),
+    ('20261205000000'),
+    ('20261205000100');

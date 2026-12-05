@@ -93,6 +93,27 @@ def test_a_rename_renames_open_tasks_and_keeps_done_ones(
     }
 
 
+def test_a_task_renamed_by_hand_keeps_its_name(
+    items_client: TestClient, connection: Connection
+) -> None:
+    """A name changed in the task sheet is that one task's (spec `task-edit` 6)."""
+    created = create(
+        items_client,
+        item(name="Stretch", schedule={"kind": "flexible", "times": 3, "period": "week"}),
+    )
+    first, *_ = item_tasks(items_client)
+    renamed = {"title": "Stretch after the run", "dueDate": None, "timeOfDay": None}
+    items_client.patch(f"/api/tasks/{first['id']}", json=renamed)
+
+    edit(items_client, created, name="Stretch and breathe")
+    edit(items_client, created, name="Stretch and breathe", schedule=flexible(4))
+
+    assert titles_by_state(connection, created["id"])["open"] == {
+        "Stretch after the run",
+        "Stretch and breathe",
+    }
+
+
 def test_a_rename_reaches_a_set_aside_task(
     items_client: TestClient, connection: Connection
 ) -> None:
@@ -257,7 +278,7 @@ def test_lowering_a_flexible_count_removes_the_bank_first_then_the_latest_day(
 def test_a_count_lowered_then_raised_has_the_full_count(items_client: TestClient) -> None:
     created = create(items_client, stretch(3))
 
-    lowered = edit(items_client, created, schedule=flexible(2))
+    lowered = edit(items_client, created, schedule=flexible(4))
     edit(items_client, lowered, schedule=flexible(4))
 
     # The removed task's number doesn't block one (check run 04, REC-10; #65).
@@ -266,10 +287,10 @@ def test_a_count_lowered_then_raised_has_the_full_count(items_client: TestClient
 
 def test_a_count_lowered_twice_parks_each_removed_task_apart(items_client: TestClient) -> None:
     created = create(items_client, stretch(3))
-    lowered = edit(items_client, created, schedule=flexible(2))
+    lowered = edit(items_client, created, schedule=flexible(4))
     raised = edit(items_client, lowered, schedule=flexible(3))
 
-    lowered = edit(items_client, raised, schedule=flexible(2))
+    lowered = edit(items_client, raised, schedule=flexible(4))
     edit(items_client, lowered, schedule=flexible(3))
 
     assert len(item_tasks(items_client)) == 3

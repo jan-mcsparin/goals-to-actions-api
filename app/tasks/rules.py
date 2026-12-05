@@ -17,6 +17,7 @@ from app.tasks.models import (
     NewTask,
     Placing,
     ScheduleIt,
+    StepOrder,
     StillMattersAnswer,
     Swap,
     TaskEdit,
@@ -67,6 +68,8 @@ def add(connection: Connection, user_id: UUID, task_id: UUID, new: NewTask, toda
     )
     if added is None:
         raise NotAllowed("That id is already in use.")
+    if goal_type == "one_off":
+        queries.put_step_last(id=task_id, goal_id=new.goal_id, user_id=user_id)
     goes = landing(
         new,
         goal_type,
@@ -131,6 +134,13 @@ def add_row(
 
 
 def update(connection: Connection, user_id: UUID, task_id: UUID, edit: TaskEdit) -> None:
+    """Changes what was typed. Only an open task: a rename queued while offline mustn't change
+    a task that has since been done, dropped or lapsed. Sent again, it changes nothing. Takes
+    the lock, so a check-off arriving at once can't land between the check and the write."""
+    lock_user(connection, user_id)
+    task = get(connection, user_id, task_id)
+    if task.state != "open":
+        raise NotAllowed(f"A {task.state} task can't be edited.")
     updated = tasks.Querier(connection).update_task(
         tasks.UpdateTaskParams(
             id=task_id,
@@ -372,12 +382,38 @@ def move_to_week(
     )
 
 
-def move_to_bank(connection: Connection, user_id: UUID, task_id: UUID, to_bank: ToBank) -> None:
-    """Clears the task's day. Nothing else changes."""
-    lock_user(connection, user_id)
+def move_to_bank(
+    connection: Connection, user_id: UUID, task_id: UUID, to_bank: ToBank, today: date
+) -> None:
+    """Clears the task's day. Nothing else changes. A waiting task, with no row in play (a
+    one-off goal's step), gets one in the current week's bank (spec `task-edit` 3)."""
+    owner = lock_user(connection, user_id)
+    rows = list(task_weeks.Querier(connection).list_task_weeks(task_id=task_id, user_id=user_id))
+    if in_play(rows) is None:
+        weeks = open_weeks(today, owner.planned_through_week, owner.closed_through_week)
+        bank_waiting(connection, user_id, task_id, rows, weeks.current)
+        return
     row = row_in_week(connection, user_id, task_id, to_bank.week)
     keep_on_its_day(connection, user_id, task_id, row, None)
     to_the_bank(connection, user_id, row)
+
+
+def bank_waiting(
+    connection: Connection, user_id: UUID, task_id: UUID, rows: list[TaskWeek], week: date
+) -> None:
+    """An open task added by hand with no row in play goes in the week's bank, set aside under
+    a goal that isn't active, as `place_waiting` puts one on a day. Sent again, the set-aside
+    row it made answers for it."""
+    task = get(connection, user_id, task_id)
+    if task.state != "open" or task.origin != "by_hand":
+        raise NotAllowed("The task isn't in play.")
+    latest = rows[-1] if rows else None
+    if latest and (latest.week, latest.planned_day, latest.outcome) == (week, None, "set_aside"):
+        return
+    if any(row.week == week for row in rows):
+        raise NotAllowed("The task already has a row in that week.")
+    active = work_is_active(connection, user_id, task)
+    add_row(connection, user_id, task_id, week, outcome=None if active else "set_aside")
 
 
 def to_the_bank(connection: Connection, user_id: UUID, row: Row) -> None:
@@ -416,21 +452,82 @@ def check_day(day: date, week: date, today: date, weeks: OpenWeeks) -> None:
 
 def swap(connection: Connection, user_id: UUID, task_id: UUID, swap: Swap, today: date) -> None:
     """Trades a task on a day for one from the bank. Both are checked before either
-    changes."""
+    changes. The bank can be another week's: a task added by hand in this week's bank can take
+    a day in next week, as `place` moves it, and the day's task goes to next week's bank (spec
+    `task-edit` 2)."""
     owner = lock_user(connection, user_id)
     if swap.bank_task_id == task_id:
         raise NotAllowed("A task can't be swapped with itself.")
+    bank_week = swap.bank_week or swap.week
+    across = bank_week != swap.week
+    if across and already_swapped(connection, user_id, task_id, swap):
+        return
+    weeks = open_weeks(today, owner.planned_through_week, owner.closed_through_week)
     to_bank = row_in_week(connection, user_id, task_id, swap.week)
     keep_on_its_day(connection, user_id, task_id, to_bank, None)
-    placed = row_in_week(connection, user_id, swap.bank_task_id, swap.week)
-    check_day(
-        swap.day,
-        swap.week,
-        today,
-        open_weeks(today, owner.planned_through_week, owner.closed_through_week),
-    )
+    placed = row_in_week(connection, user_id, swap.bank_task_id, bank_week)
+    check_day(swap.day, swap.week, today, weeks)
+    if across:
+        check_swap_across(connection, user_id, swap, weeks)
     to_the_bank(connection, user_id, to_bank)
-    set_row(connection, user_id, placed, day=swap.day, placed_by_hand=True, outcome=None)
+    if across:
+        task_weeks.Querier(connection).move_task_week(
+            id=placed.id, user_id=user_id, week=swap.week, planned_day=swap.day
+        )
+    else:
+        set_row(connection, user_id, placed, day=swap.day, placed_by_hand=True, outcome=None)
+
+
+def already_swapped(connection: Connection, user_id: UUID, task_id: UUID, swap: Swap) -> bool:
+    """A swap across weeks sent again: the bank task's row has left the bank's week for the
+    day, and the day's task is in its week's bank."""
+    queries = task_weeks.Querier(connection)
+    placed = in_play(list(queries.list_task_weeks(task_id=swap.bank_task_id, user_id=user_id)))
+    banked = in_play(list(queries.list_task_weeks(task_id=task_id, user_id=user_id)))
+    return (
+        placed is not None
+        and banked is not None
+        and (placed.week, placed.planned_day, placed.placed_by_hand) == (swap.week, swap.day, True)
+        and (banked.week, banked.planned_day) == (swap.week, None)
+    )
+
+
+def check_swap_across(connection: Connection, user_id: UUID, swap: Swap, weeks: OpenWeeks) -> None:
+    """Only into an open week (it has a bank), and only a task added by hand moves weeks."""
+    if swap.week not in weeks:
+        raise NotAllowed("That week hasn't opened.")
+    if get(connection, user_id, swap.bank_task_id).origin != "by_hand":
+        raise NotAllowed("A goal session or a recurring task stays in its own week.")
+    rows = task_weeks.Querier(connection).list_task_weeks(
+        task_id=swap.bank_task_id, user_id=user_id
+    )
+    if any(row.week == swap.week for row in rows):
+        raise NotAllowed("The task already has a row in that week.")
+
+
+def later(connection: Connection, user_id: UUID, task_id: UUID) -> None:
+    """A one-off goal's step leaves its week and waits on the goal again: its row in play is
+    deleted, so the week never had it. Under a goal that isn't active, so are its set-aside
+    rows, or resuming the goal would bring it back. Other tasks are always in some week, or
+    done. Sent again, it changes nothing."""
+    lock_user(connection, user_id)
+    task = get(connection, user_id, task_id)
+    if task.state != "open":
+        raise NotAllowed(f"A {task.state} step can't wait.")
+    if not is_step(connection, user_id, task):
+        raise NotAllowed("Only a one-off goal's step can wait with no week.")
+    rows = list(task_weeks.Querier(connection).list_task_weeks(task_id=task_id, user_id=user_id))
+    for row in rows:
+        if row.outcome in (None, "set_aside"):
+            task_weeks.Querier(connection).delete_task_week(id=row.id, user_id=user_id)
+
+
+def is_step(connection: Connection, user_id: UUID, task: models.Task) -> bool:
+    """A task added by hand under a one-off goal."""
+    if task.origin != "by_hand" or task.goal_id is None:
+        return False
+    goal = goals.Querier(connection).get_goal(id=task.goal_id, user_id=user_id)
+    return goal is not None and goal.type == "one_off"
 
 
 def drop(connection: Connection, user_id: UUID, task_id: UUID) -> None:
@@ -535,3 +632,21 @@ def bring_back(
         elif row.origin == "by_hand":
             add_row(connection, user_id, row.task_id, current)
     return banked
+
+
+def reorder_steps(connection: Connection, user_id: UUID, goal_id: UUID, order: StepOrder) -> None:
+    """Puts a one-off goal's listed steps in the order given, which must name each once."""
+    lock_user(connection, user_id)
+    goal = goals.Querier(connection).get_goal(id=goal_id, user_id=user_id)
+    if goal is None:
+        raise NotFound
+    if goal.type != "one_off":
+        raise NotAllowed("Only a one-off goal's steps have an order.")
+    queries = tasks.Querier(connection)
+    listed = [row.id for row in queries.list_steps(goal_id=goal_id, user_id=user_id)]
+    if len(order.ids) != len(listed) or set(order.ids) != set(listed):
+        raise NotAllowed("The order must list every step of the goal once.")
+    if order.ids == listed:
+        return
+    queries.clear_step_positions(ids=order.ids, goal_id=goal_id, user_id=user_id)
+    queries.set_step_positions(ids=order.ids, goal_id=goal_id, user_id=user_id)

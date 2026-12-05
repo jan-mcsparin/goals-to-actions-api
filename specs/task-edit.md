@@ -1,6 +1,6 @@
 # Spec: What the task sheet needs from the API
 
-Status: draft, 2026-12-04; finalised when its plan is written. Issue: [#72](https://github.com/jan-mcsparin/goals-to-actions-api/issues/72). From the [design review round 1 brief](../../docs/briefs/design-review-round-1.md), part A (and part B's steps). An addition to `tasks-week`, `on-a-day` and `place-waiting`. The front end's [#112](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/112) ([`specs/112-task-sheet.md`](../../web-frontend/specs/112-task-sheet.md)) and #113 (a one-off goal's steps) wait on it.
+Status: draft, 2026-12-04; the new column (`tasks.step_position`) approved by Jan the same day; finalised when its plan is written. Issue: [#72](https://github.com/jan-mcsparin/goals-to-actions-api/issues/72). From the [design review round 1 brief](../../docs/briefs/design-review-round-1.md), part A (and part B's steps). An addition to `tasks-week`, `on-a-day` and `place-waiting`. The front end's [#112](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/112) ([`specs/112-task-sheet.md`](../../web-frontend/specs/112-task-sheet.md)) and #113 (a one-off goal's steps) wait on it.
 
 ## Objective
 

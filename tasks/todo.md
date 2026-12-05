@@ -5,4 +5,4 @@
 - [x] 3. A unit or kind change renames open sessions
 - [x] 4. A goal rename renames an amount target's open sessions
 - [x] 5. Contract and docs (API and docs repo)
-- [ ] Checkpoint: full checks by a Sonnet agent; review, then the PRs
+- [x] Checkpoint: full checks by a Sonnet agent; review, then the PRs

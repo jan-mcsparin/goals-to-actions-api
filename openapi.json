@@ -6287,7 +6287,7 @@
     },
     "/api/tasks/{task_id}/bank": {
       "post": {
-        "description": "Back to the bank: the day is cleared, and nothing else changes. A waiting task (a\none-off goal's step with no week) goes in the current week's bank.",
+        "description": "Back to the bank: the day is cleared, and nothing else changes. A waiting task added\nby hand (with no week, such as a one-off goal's step) goes in the current week's bank.",
         "operationId": "moveTaskToBank",
         "parameters": [
           {

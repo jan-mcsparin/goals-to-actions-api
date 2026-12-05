@@ -385,8 +385,9 @@ def move_to_week(
 def move_to_bank(
     connection: Connection, user_id: UUID, task_id: UUID, to_bank: ToBank, today: date
 ) -> None:
-    """Clears the task's day. Nothing else changes. A waiting task, with no row in play (a
-    one-off goal's step), gets one in the current week's bank (spec `task-edit` 3)."""
+    """Clears the task's day. Nothing else changes. A waiting task added by hand, with no row
+    in play (such as a one-off goal's step), gets one in the current week's bank, as
+    `place_waiting` gives one a day (spec `task-edit` 3)."""
     owner = lock_user(connection, user_id)
     rows = list(task_weeks.Querier(connection).list_task_weeks(task_id=task_id, user_id=user_id))
     if in_play(rows) is None:
@@ -508,8 +509,9 @@ def check_swap_across(connection: Connection, user_id: UUID, swap: Swap, weeks: 
 def later(connection: Connection, user_id: UUID, task_id: UUID) -> None:
     """A one-off goal's step leaves its week and waits on the goal again: its row in play is
     deleted, so the week never had it. Under a goal that isn't active, so are its set-aside
-    rows, or resuming the goal would bring it back. Other tasks are always in some week, or
-    done. Sent again, it changes nothing."""
+    rows, or resuming the goal would bring it back: a step's set-aside row stays in the week it
+    was set aside in, even once that week closes (`close_weeks`), so it's the step's state, not
+    history. Other tasks are always in some week, or done. Sent again, it changes nothing."""
     lock_user(connection, user_id)
     task = get(connection, user_id, task_id)
     if task.state != "open":

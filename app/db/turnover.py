@@ -16,7 +16,7 @@ ADD_GENERATED_TASK = """-- name: add_generated_task \\:one
 insert into tasks (id, user_id, title, origin, goal_id, recurring_item_id, period_start, number)
 values (:p1, :p2, :p3, :p4, :p5, :p6, :p7, :p8)
 on conflict do nothing
-returning id, user_id, title, origin, goal_id, recurring_item_id, state, due_date, time_kind, time_of_day, value_logged, completed_at, completed_on, period_start, number, still_matters_answered_on, created_at, updated_at, deleted_at
+returning id, user_id, title, origin, goal_id, recurring_item_id, state, due_date, time_kind, time_of_day, value_logged, completed_at, completed_on, period_start, number, still_matters_answered_on, created_at, updated_at, deleted_at, step_position
 """
 
 
@@ -175,6 +175,7 @@ class Querier:
             created_at=row[16],
             updated_at=row[17],
             deleted_at=row[18],
+            step_position=row[19],
         )
 
     def list_due_tasks_without_rows(self, *, user_id: uuid.UUID, due_date: Optional[datetime.date]) -> Iterator[uuid.UUID]:

@@ -165,6 +165,19 @@ def reorder_milestones(given: Given) -> Request:
     return "POST", f"/api/goals/{goal_id}/milestones/reorder", {"ids": [second, first]}
 
 
+def reorder_steps(given: Given) -> Request:
+    goal_id = create_goal(
+        given.client, {"type": "oneOff", "label": "Move house", "measurableLine": "Keys"}
+    )["id"]
+    first, second = (
+        ok(given.client.put(f"/api/tasks/{uuid4()}", json={"title": title, "goalId": goal_id}))[
+            "id"
+        ]
+        for title in ("Pack", "Clean")
+    )
+    return "POST", f"/api/goals/{goal_id}/steps/reorder", {"ids": [second, first]}
+
+
 def keep_milestone(given: Given) -> Request:
     goal_id = goal(given.client)
     milestone_id = milestone(given.client, goal_id)
@@ -413,6 +426,7 @@ CASES: dict[str, Arrange] = {
     "moveTaskToBank": move_task_to_bank,
     "swapTasks": swap_tasks,
     "sendTaskLater": send_task_later,
+    "reorderSteps": reorder_steps,
     "dropTask": drop_task,
     "answerStillMatters": answer_still_matters,
     "deleteTask": delete_task,

@@ -21,7 +21,7 @@ from app.milestones.models import MilestoneEdit, MilestoneOrder, NewCheckIn, New
 from app.recurring_items import rules as item_rules
 from app.recurring_items.models import NewRecurringItem, RecurringItemEdit, WeeklySchedule
 from app.tasks import rules as task_rules
-from app.tasks.models import CheckOff, KeepIt, NewTask, Placing, Swap, ToBank
+from app.tasks.models import CheckOff, KeepIt, NewTask, Placing, StepOrder, Swap, ToBank
 from app.turnover.rules import catch_up
 
 NEW_GOAL = NewGoal(type="oneOff", label="Move house", measurable_line="Keys handed in")
@@ -110,6 +110,9 @@ WRITES: dict[str, Callable[[Connection], object]] = {
         date(2026, 11, 16),
     ),
     "send task later": lambda tx: task_rules.later(tx, FIXED_USER_ID, uuid4()),
+    "reorder steps": lambda tx: task_rules.reorder_steps(
+        tx, FIXED_USER_ID, uuid4(), StepOrder(ids=[])
+    ),
     "drop task": lambda tx: task_rules.drop(tx, FIXED_USER_ID, uuid4()),
     "delete task": lambda tx: task_rules.delete(tx, FIXED_USER_ID, uuid4()),
     "answer still matters": lambda tx: task_rules.answer_still_matters(

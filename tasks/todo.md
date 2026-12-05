@@ -5,6 +5,6 @@
 - [x] 3. Swap across weeks
 - [x] 4. A waiting step goes to the bank
 - [x] 5. Later (`sendTaskLater`)
-- [ ] 6. Steps keep a hand order (`step_position`, `reorderSteps`)
+- [x] 6. Steps keep a hand order (`step_position`, `reorderSteps`)
 - [ ] 7. Contract and docs (API and parent repo)
 - [ ] Checkpoint: full checks by a Sonnet agent; review, then the PRs

@@ -5,7 +5,7 @@
 import datetime
 import decimal
 import pydantic
-from typing import Iterator, Optional
+from typing import Iterator, List, Optional
 import uuid
 
 import sqlalchemy
@@ -17,7 +17,7 @@ ADD_TASK = """-- name: add_task \\:one
 insert into tasks (id, user_id, title, origin, goal_id, due_date, time_kind, time_of_day)
 values (:p1, :p2, :p3, 'by_hand', :p4, :p5, :p6, :p7)
 on conflict (id) do nothing
-returning id, user_id, title, origin, goal_id, recurring_item_id, state, due_date, time_kind, time_of_day, value_logged, completed_at, completed_on, period_start, number, still_matters_answered_on, created_at, updated_at, deleted_at
+returning id, user_id, title, origin, goal_id, recurring_item_id, state, due_date, time_kind, time_of_day, value_logged, completed_at, completed_on, period_start, number, still_matters_answered_on, created_at, updated_at, deleted_at, step_position
 """
 
 
@@ -29,6 +29,13 @@ class AddTaskParams(pydantic.BaseModel):
     due_date: Optional[datetime.date]
     time_kind: Optional[str]
     time_of_day: Optional[datetime.time]
+
+
+CLEAR_STEP_POSITIONS = """-- name: clear_step_positions \\:exec
+update tasks set step_position = null
+where goal_id = :p1 and user_id = :p2 and id = any(:p3\\:\\:uuid[])
+  and deleted_at is null
+"""
 
 
 COUNT_STEPS = """-- name: count_steps \\:many
@@ -74,13 +81,13 @@ limit 1
 
 
 GET_TASK = """-- name: get_task \\:one
-select id, user_id, title, origin, goal_id, recurring_item_id, state, due_date, time_kind, time_of_day, value_logged, completed_at, completed_on, period_start, number, still_matters_answered_on, created_at, updated_at, deleted_at from tasks
+select id, user_id, title, origin, goal_id, recurring_item_id, state, due_date, time_kind, time_of_day, value_logged, completed_at, completed_on, period_start, number, still_matters_answered_on, created_at, updated_at, deleted_at, step_position from tasks
 where id = :p1 and user_id = :p2 and deleted_at is null
 """
 
 
 GET_TASK_VIEW = """-- name: get_task_view \\:one
-select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.recurring_item_id, tasks.state, tasks.due_date, tasks.time_kind, tasks.time_of_day, tasks.value_logged, tasks.completed_at, tasks.completed_on, tasks.period_start, tasks.number, tasks.still_matters_answered_on, tasks.created_at, tasks.updated_at, tasks.deleted_at, shown.week, shown.planned_day, shown.placed_by_hand,
+select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.recurring_item_id, tasks.state, tasks.due_date, tasks.time_kind, tasks.time_of_day, tasks.value_logged, tasks.completed_at, tasks.completed_on, tasks.period_start, tasks.number, tasks.still_matters_answered_on, tasks.created_at, tasks.updated_at, tasks.deleted_at, tasks.step_position, shown.week, shown.planned_day, shown.placed_by_hand,
   null\\:\\:text as week_outcome,
   goals.label as goal_label,
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
@@ -131,6 +138,7 @@ class GetTaskViewRow(pydantic.BaseModel):
     created_at: datetime.datetime
     updated_at: datetime.datetime
     deleted_at: Optional[datetime.datetime]
+    step_position: Optional[int]
     week: Optional[datetime.date]
     planned_day: Optional[datetime.date]
     placed_by_hand: Optional[bool]
@@ -160,7 +168,7 @@ class GoalWeekDoneRow(pydantic.BaseModel):
 
 
 LIST_DATED_TASKS = """-- name: list_dated_tasks \\:many
-select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.recurring_item_id, tasks.state, tasks.due_date, tasks.time_kind, tasks.time_of_day, tasks.value_logged, tasks.completed_at, tasks.completed_on, tasks.period_start, tasks.number, tasks.still_matters_answered_on, tasks.created_at, tasks.updated_at, tasks.deleted_at, in_play.week, in_play.planned_day, in_play.placed_by_hand,
+select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.recurring_item_id, tasks.state, tasks.due_date, tasks.time_kind, tasks.time_of_day, tasks.value_logged, tasks.completed_at, tasks.completed_on, tasks.period_start, tasks.number, tasks.still_matters_answered_on, tasks.created_at, tasks.updated_at, tasks.deleted_at, tasks.step_position, in_play.week, in_play.planned_day, in_play.placed_by_hand,
   null\\:\\:text as week_outcome,
   goals.label as goal_label,
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
@@ -211,6 +219,7 @@ class ListDatedTasksRow(pydantic.BaseModel):
     created_at: datetime.datetime
     updated_at: datetime.datetime
     deleted_at: Optional[datetime.datetime]
+    step_position: Optional[int]
     week: Optional[datetime.date]
     planned_day: Optional[datetime.date]
     placed_by_hand: Optional[bool]
@@ -266,7 +275,7 @@ class ListPinnedOrDueRow(pydantic.BaseModel):
 
 
 LIST_STEPS = """-- name: list_steps \\:many
-select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.recurring_item_id, tasks.state, tasks.due_date, tasks.time_kind, tasks.time_of_day, tasks.value_logged, tasks.completed_at, tasks.completed_on, tasks.period_start, tasks.number, tasks.still_matters_answered_on, tasks.created_at, tasks.updated_at, tasks.deleted_at, shown.week, shown.planned_day, shown.placed_by_hand,
+select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.recurring_item_id, tasks.state, tasks.due_date, tasks.time_kind, tasks.time_of_day, tasks.value_logged, tasks.completed_at, tasks.completed_on, tasks.period_start, tasks.number, tasks.still_matters_answered_on, tasks.created_at, tasks.updated_at, tasks.deleted_at, tasks.step_position, shown.week, shown.planned_day, shown.placed_by_hand,
   null\\:\\:text as week_outcome,
   goals.label as goal_label,
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
@@ -295,7 +304,7 @@ left join aspirations on aspirations.id = goals.aspiration_id
 left join recurring_items items on items.id = tasks.recurring_item_id
 where tasks.goal_id = :p1 and tasks.user_id = :p2 and tasks.state <> 'dropped'
   and tasks.deleted_at is null
-order by tasks.created_at, tasks.id
+order by tasks.step_position, tasks.created_at, tasks.id
 """
 
 
@@ -319,6 +328,7 @@ class ListStepsRow(pydantic.BaseModel):
     created_at: datetime.datetime
     updated_at: datetime.datetime
     deleted_at: Optional[datetime.datetime]
+    step_position: Optional[int]
     week: Optional[datetime.date]
     planned_day: Optional[datetime.date]
     placed_by_hand: Optional[bool]
@@ -334,7 +344,7 @@ class ListStepsRow(pydantic.BaseModel):
 
 
 LIST_UPCOMING = """-- name: list_upcoming \\:many
-select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.recurring_item_id, tasks.state, tasks.due_date, tasks.time_kind, tasks.time_of_day, tasks.value_logged, tasks.completed_at, tasks.completed_on, tasks.period_start, tasks.number, tasks.still_matters_answered_on, tasks.created_at, tasks.updated_at, tasks.deleted_at, null\\:\\:date as week, null\\:\\:date as planned_day, false as placed_by_hand,
+select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.recurring_item_id, tasks.state, tasks.due_date, tasks.time_kind, tasks.time_of_day, tasks.value_logged, tasks.completed_at, tasks.completed_on, tasks.period_start, tasks.number, tasks.still_matters_answered_on, tasks.created_at, tasks.updated_at, tasks.deleted_at, tasks.step_position, null\\:\\:date as week, null\\:\\:date as planned_day, false as placed_by_hand,
   null\\:\\:text as week_outcome,
   goals.label as goal_label,
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
@@ -374,6 +384,7 @@ class ListUpcomingRow(pydantic.BaseModel):
     created_at: datetime.datetime
     updated_at: datetime.datetime
     deleted_at: Optional[datetime.datetime]
+    step_position: Optional[int]
     week: Optional[datetime.date]
     planned_day: Optional[datetime.date]
     placed_by_hand: bool
@@ -389,7 +400,7 @@ class ListUpcomingRow(pydantic.BaseModel):
 
 
 LIST_WEEK_TASKS = """-- name: list_week_tasks \\:many
-select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.recurring_item_id, tasks.state, tasks.due_date, tasks.time_kind, tasks.time_of_day, tasks.value_logged, tasks.completed_at, tasks.completed_on, tasks.period_start, tasks.number, tasks.still_matters_answered_on, tasks.created_at, tasks.updated_at, tasks.deleted_at, task_weeks.week, task_weeks.planned_day, task_weeks.placed_by_hand,
+select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.recurring_item_id, tasks.state, tasks.due_date, tasks.time_kind, tasks.time_of_day, tasks.value_logged, tasks.completed_at, tasks.completed_on, tasks.period_start, tasks.number, tasks.still_matters_answered_on, tasks.created_at, tasks.updated_at, tasks.deleted_at, tasks.step_position, task_weeks.week, task_weeks.planned_day, task_weeks.placed_by_hand,
   task_weeks.outcome as week_outcome,
   goals.label as goal_label,
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
@@ -436,6 +447,7 @@ class ListWeekTasksRow(pydantic.BaseModel):
     created_at: datetime.datetime
     updated_at: datetime.datetime
     deleted_at: Optional[datetime.datetime]
+    step_position: Optional[int]
     week: datetime.date
     planned_day: Optional[datetime.date]
     placed_by_hand: bool
@@ -448,6 +460,16 @@ class ListWeekTasksRow(pydantic.BaseModel):
     item_period: Optional[str]
     rolled_since_answer: int
     carried_over: int
+
+
+PUT_STEP_LAST = """-- name: put_step_last \\:exec
+update tasks set step_position = (
+  select coalesce(max(steps.step_position), 0) + 1 from tasks steps
+  where steps.goal_id = :p1 and steps.user_id = :p2
+    and steps.state <> 'dropped' and steps.deleted_at is null
+)
+where tasks.id = :p3 and tasks.user_id = :p2
+"""
 
 
 RENAME_GOAL_OPEN_SESSIONS = """-- name: rename_goal_open_sessions \\:exec
@@ -470,6 +492,17 @@ RENAME_ITEM_OPEN_TASKS = """-- name: rename_item_open_tasks \\:exec
 update tasks set title = :p1
 where recurring_item_id = :p2 and user_id = :p3
   and title = :p4 and state = 'open' and deleted_at is null
+"""
+
+
+SET_STEP_POSITIONS = """-- name: set_step_positions \\:exec
+update tasks
+set step_position = new_order.position
+from unnest(:p3\\:\\:uuid[]) with ordinality as new_order (id, position)
+where tasks.id = new_order.id
+  and tasks.goal_id = :p1
+  and tasks.user_id = :p2
+  and tasks.deleted_at is null
 """
 
 
@@ -514,7 +547,7 @@ where id = :p1 and user_id = :p2
 
 
 TASK_DELETED = """-- name: task_deleted \\:one
-select id, user_id, title, origin, goal_id, recurring_item_id, state, due_date, time_kind, time_of_day, value_logged, completed_at, completed_on, period_start, number, still_matters_answered_on, created_at, updated_at, deleted_at from tasks
+select id, user_id, title, origin, goal_id, recurring_item_id, state, due_date, time_kind, time_of_day, value_logged, completed_at, completed_on, period_start, number, still_matters_answered_on, created_at, updated_at, deleted_at, step_position from tasks
 where id = :p1 and user_id = :p2 and deleted_at is not null
 """
 
@@ -528,7 +561,7 @@ where recurring_item_id = :p1 and user_id = :p2 and deleted_at is null
 UPDATE_TASK = """-- name: update_task \\:one
 update tasks set title = :p3, due_date = :p4, time_kind = :p5, time_of_day = :p6
 where id = :p1 and user_id = :p2 and deleted_at is null
-returning id, user_id, title, origin, goal_id, recurring_item_id, state, due_date, time_kind, time_of_day, value_logged, completed_at, completed_on, period_start, number, still_matters_answered_on, created_at, updated_at, deleted_at
+returning id, user_id, title, origin, goal_id, recurring_item_id, state, due_date, time_kind, time_of_day, value_logged, completed_at, completed_on, period_start, number, still_matters_answered_on, created_at, updated_at, deleted_at, step_position
 """
 
 
@@ -594,7 +627,11 @@ class Querier:
             created_at=row[16],
             updated_at=row[17],
             deleted_at=row[18],
+            step_position=row[19],
         )
+
+    def clear_step_positions(self, *, goal_id: Optional[uuid.UUID], user_id: uuid.UUID, ids: List[uuid.UUID]) -> None:
+        self._conn.execute(sqlalchemy.text(CLEAR_STEP_POSITIONS), {"p1": goal_id, "p2": user_id, "p3": ids})
 
     def count_steps(self, *, user_id: uuid.UUID) -> Iterator[CountStepsRow]:
         result = self._conn.execute(sqlalchemy.text(COUNT_STEPS), {"p1": user_id})
@@ -655,6 +692,7 @@ class Querier:
             created_at=row[16],
             updated_at=row[17],
             deleted_at=row[18],
+            step_position=row[19],
         )
 
     def get_task_view(self, *, id: uuid.UUID, user_id: uuid.UUID) -> Optional[GetTaskViewRow]:
@@ -681,18 +719,19 @@ class Querier:
             created_at=row[16],
             updated_at=row[17],
             deleted_at=row[18],
-            week=row[19],
-            planned_day=row[20],
-            placed_by_hand=row[21],
-            week_outcome=row[22],
-            goal_label=row[23],
-            aspiration_id=row[24],
-            aspiration_name=row[25],
-            aspiration_position=row[26],
-            item_kind=row[27],
-            item_period=row[28],
-            rolled_since_answer=row[29],
-            carried_over=row[30],
+            step_position=row[19],
+            week=row[20],
+            planned_day=row[21],
+            placed_by_hand=row[22],
+            week_outcome=row[23],
+            goal_label=row[24],
+            aspiration_id=row[25],
+            aspiration_name=row[26],
+            aspiration_position=row[27],
+            item_kind=row[28],
+            item_period=row[29],
+            rolled_since_answer=row[30],
+            carried_over=row[31],
         )
 
     def goal_week_done(self, *, user_id: uuid.UUID, week: datetime.date, goal_id: Optional[uuid.UUID]) -> Optional[GoalWeekDoneRow]:
@@ -727,19 +766,20 @@ class Querier:
                 created_at=row[16],
                 updated_at=row[17],
                 deleted_at=row[18],
-                week=row[19],
-                planned_day=row[20],
-                placed_by_hand=row[21],
-                week_outcome=row[22],
-                goal_label=row[23],
-                aspiration_id=row[24],
-                aspiration_name=row[25],
-                aspiration_position=row[26],
-                item_kind=row[27],
-                item_period=row[28],
-                rolled_since_answer=row[29],
-                carried_over=row[30],
-                day=row[31],
+                step_position=row[19],
+                week=row[20],
+                planned_day=row[21],
+                placed_by_hand=row[22],
+                week_outcome=row[23],
+                goal_label=row[24],
+                aspiration_id=row[25],
+                aspiration_name=row[26],
+                aspiration_position=row[27],
+                item_kind=row[28],
+                item_period=row[29],
+                rolled_since_answer=row[30],
+                carried_over=row[31],
+                day=row[32],
             )
 
     def list_item_slots(self, *, recurring_item_id: Optional[uuid.UUID], user_id: uuid.UUID) -> Iterator[ListItemSlotsRow]:
@@ -781,18 +821,19 @@ class Querier:
                 created_at=row[16],
                 updated_at=row[17],
                 deleted_at=row[18],
-                week=row[19],
-                planned_day=row[20],
-                placed_by_hand=row[21],
-                week_outcome=row[22],
-                goal_label=row[23],
-                aspiration_id=row[24],
-                aspiration_name=row[25],
-                aspiration_position=row[26],
-                item_kind=row[27],
-                item_period=row[28],
-                rolled_since_answer=row[29],
-                carried_over=row[30],
+                step_position=row[19],
+                week=row[20],
+                planned_day=row[21],
+                placed_by_hand=row[22],
+                week_outcome=row[23],
+                goal_label=row[24],
+                aspiration_id=row[25],
+                aspiration_name=row[26],
+                aspiration_position=row[27],
+                item_kind=row[28],
+                item_period=row[29],
+                rolled_since_answer=row[30],
+                carried_over=row[31],
             )
 
     def list_upcoming(self, *, user_id: uuid.UUID) -> Iterator[ListUpcomingRow]:
@@ -818,18 +859,19 @@ class Querier:
                 created_at=row[16],
                 updated_at=row[17],
                 deleted_at=row[18],
-                week=row[19],
-                planned_day=row[20],
-                placed_by_hand=row[21],
-                week_outcome=row[22],
-                goal_label=row[23],
-                aspiration_id=row[24],
-                aspiration_name=row[25],
-                aspiration_position=row[26],
-                item_kind=row[27],
-                item_period=row[28],
-                rolled_since_answer=row[29],
-                carried_over=row[30],
+                step_position=row[19],
+                week=row[20],
+                planned_day=row[21],
+                placed_by_hand=row[22],
+                week_outcome=row[23],
+                goal_label=row[24],
+                aspiration_id=row[25],
+                aspiration_name=row[26],
+                aspiration_position=row[27],
+                item_kind=row[28],
+                item_period=row[29],
+                rolled_since_answer=row[30],
+                carried_over=row[31],
             )
 
     def list_week_tasks(self, *, user_id: uuid.UUID, week: datetime.date) -> Iterator[ListWeekTasksRow]:
@@ -855,19 +897,23 @@ class Querier:
                 created_at=row[16],
                 updated_at=row[17],
                 deleted_at=row[18],
-                week=row[19],
-                planned_day=row[20],
-                placed_by_hand=row[21],
-                week_outcome=row[22],
-                goal_label=row[23],
-                aspiration_id=row[24],
-                aspiration_name=row[25],
-                aspiration_position=row[26],
-                item_kind=row[27],
-                item_period=row[28],
-                rolled_since_answer=row[29],
-                carried_over=row[30],
+                step_position=row[19],
+                week=row[20],
+                planned_day=row[21],
+                placed_by_hand=row[22],
+                week_outcome=row[23],
+                goal_label=row[24],
+                aspiration_id=row[25],
+                aspiration_name=row[26],
+                aspiration_position=row[27],
+                item_kind=row[28],
+                item_period=row[29],
+                rolled_since_answer=row[30],
+                carried_over=row[31],
             )
+
+    def put_step_last(self, *, goal_id: Optional[uuid.UUID], user_id: uuid.UUID, id: uuid.UUID) -> None:
+        self._conn.execute(sqlalchemy.text(PUT_STEP_LAST), {"p1": goal_id, "p2": user_id, "p3": id})
 
     def rename_goal_open_sessions(self, arg: RenameGoalOpenSessionsParams) -> None:
         self._conn.execute(sqlalchemy.text(RENAME_GOAL_OPEN_SESSIONS), {
@@ -885,6 +931,9 @@ class Querier:
             "p3": user_id,
             "p4": old_title,
         })
+
+    def set_step_positions(self, *, goal_id: Optional[uuid.UUID], user_id: uuid.UUID, ids: List[uuid.UUID]) -> None:
+        self._conn.execute(sqlalchemy.text(SET_STEP_POSITIONS), {"p1": goal_id, "p2": user_id, "p3": ids})
 
     def set_still_matters_answered(self, *, id: uuid.UUID, user_id: uuid.UUID, still_matters_answered_on: Optional[datetime.date]) -> None:
         self._conn.execute(sqlalchemy.text(SET_STILL_MATTERS_ANSWERED), {"p1": id, "p2": user_id, "p3": still_matters_answered_on})
@@ -936,6 +985,7 @@ class Querier:
             created_at=row[16],
             updated_at=row[17],
             deleted_at=row[18],
+            step_position=row[19],
         )
 
     def unlink_item_tasks(self, *, recurring_item_id: Optional[uuid.UUID], user_id: uuid.UUID) -> None:
@@ -972,6 +1022,7 @@ class Querier:
             created_at=row[16],
             updated_at=row[17],
             deleted_at=row[18],
+            step_position=row[19],
         )
 
     def week_done(self, *, user_id: uuid.UUID, week: datetime.date) -> Iterator[WeekDoneRow]:

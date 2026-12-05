@@ -17,6 +17,7 @@ from app.tasks.models import (
     NewTask,
     Placing,
     ScheduleIt,
+    StepOrder,
     StillMattersAnswer,
     Swap,
     TaskEdit,
@@ -67,6 +68,8 @@ def add(connection: Connection, user_id: UUID, task_id: UUID, new: NewTask, toda
     )
     if added is None:
         raise NotAllowed("That id is already in use.")
+    if goal_type == "one_off":
+        queries.put_step_last(id=task_id, goal_id=new.goal_id, user_id=user_id)
     goes = landing(
         new,
         goal_type,
@@ -622,3 +625,18 @@ def bring_back(
         elif row.origin == "by_hand":
             add_row(connection, user_id, row.task_id, current)
     return banked
+
+
+def reorder_steps(connection: Connection, user_id: UUID, goal_id: UUID, order: StepOrder) -> None:
+    """Puts a one-off goal's listed steps in the order given, which must name each once."""
+    lock_user(connection, user_id)
+    if goals.Querier(connection).get_goal(id=goal_id, user_id=user_id) is None:
+        raise NotFound
+    queries = tasks.Querier(connection)
+    listed = [row.id for row in queries.list_steps(goal_id=goal_id, user_id=user_id)]
+    if len(order.ids) != len(listed) or set(order.ids) != set(listed):
+        raise NotAllowed("The order must list every step of the goal once.")
+    if order.ids == listed:
+        return
+    queries.clear_step_positions(ids=order.ids, goal_id=goal_id, user_id=user_id)
+    queries.set_step_positions(ids=order.ids, goal_id=goal_id, user_id=user_id)

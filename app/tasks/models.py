@@ -429,6 +429,12 @@ class Swap(ApiModel):
     day: date
 
 
+class StepOrder(ApiModel):
+    """Every step a one-off goal's page lists (done ones too, not dropped ones), first first."""
+
+    ids: Annotated[list[UUID], Field(max_length=500)]
+
+
 class Swapped(ApiModel):
     to_bank: Task
     placed: Task

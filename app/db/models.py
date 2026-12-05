@@ -169,6 +169,7 @@ class Task(pydantic.BaseModel):
     created_at: datetime.datetime
     updated_at: datetime.datetime
     deleted_at: Optional[datetime.datetime]
+    step_position: Optional[int]
 
 
 class TaskWeek(pydantic.BaseModel):

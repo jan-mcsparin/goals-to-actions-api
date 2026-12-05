@@ -116,7 +116,7 @@ join goals on goals.id = tasks.goal_id and goals.type = 'one_off'
 where tasks.user_id = $1 and tasks.state <> 'dropped' and tasks.deleted_at is null
 group by tasks.goal_id;
 
--- A one-off goal's steps as its page lists them, in the order they were added.
+-- A one-off goal's steps as its page lists them, in their hand order (spec `task-edit` 4).
 -- name: ListSteps :many
 select tasks.*, shown.week, shown.planned_day, shown.placed_by_hand,
   null::text as week_outcome,
@@ -147,7 +147,7 @@ left join aspirations on aspirations.id = goals.aspiration_id
 left join recurring_items items on items.id = tasks.recurring_item_id
 where tasks.goal_id = $1 and tasks.user_id = $2 and tasks.state <> 'dropped'
   and tasks.deleted_at is null
-order by tasks.created_at, tasks.id;
+order by tasks.step_position, tasks.created_at, tasks.id;
 
 -- Dropped or lapsed: closed without being done.
 -- name: SetTaskClosed :exec
@@ -290,3 +290,27 @@ where tasks.user_id = sqlc.arg(user_id) and tasks.origin = 'by_hand' and tasks.s
   and coalesce(in_play.planned_day, tasks.due_date)
     between sqlc.arg(from_day)::date and sqlc.arg(through_day)::date
 order by day, tasks.time_of_day nulls last, tasks.created_at, tasks.id;
+
+-- A new step goes last among its goal's listed steps.
+-- name: PutStepLast :exec
+update tasks set step_position = (
+  select coalesce(max(steps.step_position), 0) + 1 from tasks steps
+  where steps.goal_id = sqlc.arg(goal_id) and steps.user_id = sqlc.arg(user_id)
+    and steps.state <> 'dropped' and steps.deleted_at is null
+)
+where tasks.id = sqlc.arg(id) and tasks.user_id = sqlc.arg(user_id);
+
+-- A reorder clears the listed steps' positions first, so they can trade places.
+-- name: ClearStepPositions :exec
+update tasks set step_position = null
+where goal_id = sqlc.arg(goal_id) and user_id = sqlc.arg(user_id) and id = any(sqlc.arg(ids)::uuid[])
+  and deleted_at is null;
+
+-- name: SetStepPositions :exec
+update tasks
+set step_position = new_order.position
+from unnest(sqlc.arg(ids)::uuid[]) with ordinality as new_order (id, position)
+where tasks.id = new_order.id
+  and tasks.goal_id = sqlc.arg(goal_id)
+  and tasks.user_id = sqlc.arg(user_id)
+  and tasks.deleted_at is null;

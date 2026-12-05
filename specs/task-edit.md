@@ -1,6 +1,6 @@
 # Spec: What the task sheet needs from the API
 
-Status: draft, 2026-12-04; the new column (`tasks.step_position`) approved by Jan the same day; finalised when its plan is written. Issue: [#72](https://github.com/jan-mcsparin/goals-to-actions-api/issues/72). From the [design review round 1 brief](../../docs/briefs/design-review-round-1.md), part A (and part B's steps). An addition to `tasks-week`, `on-a-day` and `place-waiting`. The front end's [#112](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/112) ([`specs/112-task-sheet.md`](../../web-frontend/specs/112-task-sheet.md)) and #113 (a one-off goal's steps) wait on it.
+Status: draft, 2026-12-04; the new column (`tasks.step_position`) approved by Jan the same day; decisions 1, 2, 5 and 6 settled by Jan 2026-12-05; finalised when its plan is written. Issue: [#72](https://github.com/jan-mcsparin/goals-to-actions-api/issues/72). From the [design review round 1 brief](../../docs/briefs/design-review-round-1.md), part A (and part B's steps). An addition to `tasks-week`, `on-a-day` and `place-waiting`. The front end's [#112](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/112) ([`specs/112-task-sheet.md`](../../web-frontend/specs/112-task-sheet.md)) and #113 (a one-off goal's steps) wait on it.
 
 ## Objective
 
@@ -17,7 +17,7 @@ The front end replaces the ⋯ menu with one task sheet: rename, time, day or ba
 | Delete | `deleteTask` |
 | A waiting step onto a day | `placeTask` (`place-waiting`) |
 
-What's missing is four things: rename and time can't be sent while offline, swap can't reach across weeks, a step can't go to the bank or back to Later, and steps have no order of their own.
+What's missing is five things: rename and time can't be sent while offline, swap can't reach across weeks, a step can't go to the bank or back to Later, steps have no order of their own, and editing a recurring item overwrites a name changed in the sheet.
 
 References: [`tasks-week`](tasks-week.md) (the queueable writes and their rules), [`on-a-day`](on-a-day.md), [`place-waiting`](place-waiting.md); ADR-010; [`data-model.md`](../../docs/data-model.md) (tasks, task weeks, steps).
 
@@ -54,6 +54,10 @@ A one-off goal's step (an open task added by hand under a one-off goal) has thre
 
 The brief offers Delete only on tasks added by hand. That is the phone's choice; the API keeps allowing it on any task, as spec 038 settled (a session made by a mistaken target is still a mistake). Nothing changes here.
 
+### 6. A name changed in the sheet survives an edit to its recurring item
+
+Editing a recurring item (sent whole, so any change) renames every open task of the item (`RenameItemOpenTasks`), which would undo a rename made in the sheet. It changes to the rule goal sessions already follow (`session-names` 4): only open tasks still titled with the item's old name take the new one. Done, dropped and lapsed tasks keep theirs, as now.
+
 ## Not in this
 
 - A `day` field on `updateTask` (decision 1).
@@ -70,6 +74,7 @@ The brief offers Delete only on tasks added by hand. That is the phone's choice;
 ## Where the code changes
 
 - `app/tasks/rules.py`: `update` (state check, time with no day), `swap` (`bank_week`), `move_to_bank` (no row in play), `later` (new). `app/tasks/models.py`: `Swap.bank_week`. `app/tasks/routes.py`: `send_task_later`.
+- `app/recurring_items/rules.py`: pass the item's old name to the rename. `db/queries/tasks.sql`: `RenameItemOpenTasks` also matches the old title.
 - `app/milestones/page.py` or `app/tasks/progress.py`: steps in hand order. `app/goals/routes.py`: `reorder_steps`.
 - `db/migrations/`: `tasks.step_position`, numbered for existing steps. `db/queries/tasks.sql`: set and read positions, delete a row in play. Then `sqlc generate`.
 - `specs/tasks-week.md`: the queueable list gains `updateTask` and `sendTaskLater`. `tests/test_queued_writes.py`, `tests/test_repeats.py`, `tests/test_user_lock.py`.
@@ -77,20 +82,23 @@ The brief offers Delete only on tasks added by hand. That is the phone's choice;
 
 ## Testing
 
-Through the client: a rename after a task is done is a 409, and on an open task twice is one change; a cross-week swap (bank task by hand → next week's day, the other to next week's bank), refused for a generated bank task and for a week not open; a waiting step to the bank, set aside under a paused goal; a step sent Later from a day and from the bank, refused for a non-step and a done step, twice is once; reorder, a wrong list 409, another user's goal 404. Every new write in `test_repeats.py` and `test_queued_writes.py` where queueable.
+Through the client: a rename after a task is done is a 409, and on an open task twice is one change; a cross-week swap (bank task by hand → next week's day, the other to next week's bank), refused for a generated bank task and for a week not open; a waiting step to the bank, set aside under a paused goal; a step sent Later from a day and from the bank, refused for a non-step and a done step, twice is once; reorder, a wrong list 409, another user's goal 404; a recurring task renamed by hand keeps its name when the item is edited, while its other open tasks take the new name. Every new write in `test_repeats.py` and `test_queued_writes.py` where queueable.
 
 ## Success criteria
 
 - [ ] `updateTask` is safe to queue and refuses a task that's no longer open.
 - [ ] A next-week task can be swapped for a by-hand task from this week's bank.
 - [ ] A step can be on a day, in this week's bank or Later, and keeps a hand order.
+- [ ] A recurring task renamed by hand keeps its name when its item is edited.
 - [ ] Ruff, mypy, pytest pass; `openapi.json` regenerated; docs updated.
 
 ## Decisions
 
-Recommendations; settle when the plan is written.
+1, 2, 5 and 6 settled by Jan, 2026-12-05. 3 and 4 are recommendations, settled when the plan is written.
 
-1. **One `PATCH` that also takes the day** (the issue's first criterion), or keep the separate actions. **Recommended: keep them.** The phone's queue already sends place, bank and swap, each with its own rules and 409s, and the sheet's Save can send an edit followed by a place in order. One PATCH would repeat every rule of `place` and `bank` in a second place, and change a body the queue relies on. The issue's criterion would be replaced by this spec's 1.
-2. **Swap across weeks for generated bank tasks.** **Recommended: refuse** (2), keeping "a session stays in its own week". The alternative lets a session from this week's bank move into next week, where it would no longer count for this week's target.
+1. **One `PATCH` that also takes the day** (the issue's first criterion), or keep the separate actions. **Settled: keep them.** The phone's queue already sends place, bank and swap, each with its own rules and 409s, and the sheet's Save can send an edit followed by a place in order. One PATCH would repeat every rule of `place` and `bank` in a second place, and change a body the queue relies on. The issue's first criterion is replaced by this spec's 1.
+2. **Swap across weeks for generated bank tasks.** **Settled: refuse** (2), keeping "a session stays in its own week". The alternative lets a session from this week's bank move into next week, where it would no longer count for this week's target.
 3. **Next-week task swapped against next week's own bank.** Already works (same week). **Recommended: the phone lists next week's bank first, then this week's by-hand tasks.**
 4. **Later deletes the row** rather than closing it with an outcome. **Recommended**, because the row only said where the step was, and nothing reads a step's past weeks. The audit log keeps it.
+5. **Delete on generated tasks.** The issue asked the API to refuse it. **Settled: the phone hides it, the API allows it** (What changes, 5), so spec 038's mistaken-target case still works. The issue's criterion is replaced by this.
+6. **A recurring task renamed by hand, then its item edited.** **Settled: the hand name stays** (6), as for goal sessions.

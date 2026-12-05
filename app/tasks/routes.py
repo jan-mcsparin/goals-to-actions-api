@@ -79,10 +79,12 @@ def add_task(
         return task_view(connection, user_id, task_id)
 
 
-@router.patch("/tasks/{task_id}", responses=NOT_FOUND)
+@router.patch("/tasks/{task_id}", responses=NOT_FOUND | NOT_ALLOWED)
 def update_task(
     task_id: UUID, body: TaskEdit, database: CurrentDatabase, user_id: CurrentUserId
 ) -> Task:
+    """Title, due date and time, sent whole; where the task is doesn't change. Safe to queue:
+    refused once the task is done, dropped or lapsed."""
     with database.transaction(user_id, "update task") as connection:
         rules.update(connection, user_id, task_id, body)
         return task_view(connection, user_id, task_id)

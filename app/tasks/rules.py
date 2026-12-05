@@ -131,6 +131,11 @@ def add_row(
 
 
 def update(connection: Connection, user_id: UUID, task_id: UUID, edit: TaskEdit) -> None:
+    """Changes what was typed. Only an open task: a rename queued while offline mustn't change
+    a task that has since been done, dropped or lapsed. Sent again, it changes nothing."""
+    task = get(connection, user_id, task_id)
+    if task.state != "open":
+        raise NotAllowed(f"A {task.state} task can't be edited.")
     updated = tasks.Querier(connection).update_task(
         tasks.UpdateTaskParams(
             id=task_id,

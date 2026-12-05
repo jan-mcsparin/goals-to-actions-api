@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Connection
+from sqlalchemy import Connection, text
 
 from tests.conftest import FixedClock
 from tests.test_check_off import done_on
@@ -61,7 +61,13 @@ def swap_onto_day(client: TestClient, task_id: str, week: str, other_id: str) ->
     return client.post(f"/api/tasks/{other_id}/swap", json=body)
 
 
+def update(client: TestClient, task_id: str, week: str, other_id: str) -> Any:
+    body = {"title": "Renamed late", "dueDate": None, "timeOfDay": None}
+    return client.patch(f"/api/tasks/{task_id}", json=body)
+
+
 TASK_WRITES: dict[str, Send] = {
+    "updateTask": update,
     "checkOffTask": check_off,
     "uncheckTask": uncheck,
     "placeTask": place,
@@ -70,7 +76,9 @@ TASK_WRITES: dict[str, Send] = {
     "swapTasks onto a day": swap_onto_day,
 }
 PLAN_EDITS = {
-    name: send for name, send in TASK_WRITES.items() if name not in {"checkOffTask", "uncheckTask"}
+    name: send
+    for name, send in TASK_WRITES.items()
+    if name not in {"updateTask", "checkOffTask", "uncheckTask"}
 }
 
 
@@ -212,6 +220,25 @@ def test_an_add_onto_today_after_a_wrap_up_lands_in_the_new_weeks_bank(
     task = add_task(tasks_client, day="2026-11-22")
 
     assert (task["week"], task["plannedDay"]) == (NEXT_WEEK.isoformat(), None)
+
+
+# A task no longer open
+
+
+@pytest.mark.parametrize("ending", ["check-off", "drop"])
+def test_a_late_edit_of_a_task_no_longer_open_is_refused(
+    tasks_client: TestClient, connection: Connection, ending: str
+) -> None:
+    """A rename queued on the train doesn't change history."""
+    task_id = add_task(tasks_client, day=day())["id"]
+    body = done_on(day()) if ending == "check-off" else None
+    tasks_client.post(f"/api/tasks/{task_id}/{ending}", json=body)
+
+    response = update(tasks_client, task_id, this_week().isoformat(), "")
+
+    assert response.status_code == 409
+    title = connection.execute(text("select title from tasks where id = :id"), {"id": task_id})
+    assert title.scalar_one() == "Call the dentist"
 
 
 # Two devices

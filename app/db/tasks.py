@@ -467,8 +467,9 @@ class RenameGoalOpenSessionsParams(pydantic.BaseModel):
 
 
 RENAME_ITEM_OPEN_TASKS = """-- name: rename_item_open_tasks \\:exec
-update tasks set title = :p3
-where recurring_item_id = :p1 and user_id = :p2 and state = 'open' and deleted_at is null
+update tasks set title = :p1
+where recurring_item_id = :p2 and user_id = :p3
+  and title = :p4 and state = 'open' and deleted_at is null
 """
 
 
@@ -877,8 +878,13 @@ class Querier:
             "p5": arg.old_title,
         })
 
-    def rename_item_open_tasks(self, *, recurring_item_id: Optional[uuid.UUID], user_id: uuid.UUID, title: str) -> None:
-        self._conn.execute(sqlalchemy.text(RENAME_ITEM_OPEN_TASKS), {"p1": recurring_item_id, "p2": user_id, "p3": title})
+    def rename_item_open_tasks(self, *, new_title: str, recurring_item_id: Optional[uuid.UUID], user_id: uuid.UUID, old_title: str) -> None:
+        self._conn.execute(sqlalchemy.text(RENAME_ITEM_OPEN_TASKS), {
+            "p1": new_title,
+            "p2": recurring_item_id,
+            "p3": user_id,
+            "p4": old_title,
+        })
 
     def set_still_matters_answered(self, *, id: uuid.UUID, user_id: uuid.UUID, still_matters_answered_on: Optional[datetime.date]) -> None:
         self._conn.execute(sqlalchemy.text(SET_STILL_MATTERS_ANSWERED), {"p1": id, "p2": user_id, "p3": still_matters_answered_on})

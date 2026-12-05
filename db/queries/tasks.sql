@@ -202,10 +202,12 @@ where recurring_item_id = $1 and user_id = $2 and deleted_at is null;
 update tasks set deleted_at = now()
 where goal_id = $1 and user_id = $2 and deleted_at is null;
 
--- An edited item's open tasks take its new name; done, dropped and lapsed ones keep theirs.
+-- An edited item's open tasks still titled its old name take the new one; one renamed by hand
+-- in the task sheet, or done, dropped or lapsed, keeps its own.
 -- name: RenameItemOpenTasks :exec
-update tasks set title = $3
-where recurring_item_id = $1 and user_id = $2 and state = 'open' and deleted_at is null;
+update tasks set title = sqlc.arg(new_title)
+where recurring_item_id = sqlc.arg(recurring_item_id) and user_id = sqlc.arg(user_id)
+  and title = sqlc.arg(old_title) and state = 'open' and deleted_at is null;
 
 -- A goal's open sessions for a week still titled what its target named them take the new title;
 -- one renamed by hand, or done, dropped or lapsed, keeps its own.

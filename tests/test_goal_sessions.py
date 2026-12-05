@@ -232,3 +232,16 @@ def test_a_lowered_target_counts_what_is_left(tasks_client: TestClient) -> None:
     )
 
     assert response.json()["sessionsThisWeek"] == 1
+
+
+def test_a_done_session_still_counts(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+    done, *_ = sessions(tasks_client, WEEK)
+    check_off(tasks_client, done["id"])
+
+    response = tasks_client.put(
+        f"/api/goals/{goal['id']}/weekly-target",
+        json={"kind": "count", "sessions": 3, "unit": "lifting sessions"},
+    )
+
+    assert response.json()["sessionsThisWeek"] == 3

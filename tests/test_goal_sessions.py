@@ -12,7 +12,7 @@ from sqlalchemy import Connection, text
 from tests.conftest import FixedClock
 from tests.test_check_off import check_off
 from tests.test_goals import ZONE, create_goal, lifting
-from tests.test_task_moves import place
+from tests.test_task_moves import place, to_bank
 
 WEEK = date(2026, 11, 16)
 NEXT_WEEK = date(2026, 11, 23)
@@ -39,15 +39,15 @@ def set_target(client: TestClient, goal_id: str, sessions: int) -> None:
     assert response.status_code == 200, response.text
 
 
-def test_a_goal_made_midweek_has_its_sessions_placed_from_tomorrow(
+def test_a_goal_made_midweek_has_its_sessions_placed_from_today(
     tasks_client: TestClient,
 ) -> None:
     create_goal(tasks_client, lifting())
 
     found = sessions(tasks_client, WEEK)
 
-    # Made on Wednesday: three sessions over Thursday to Sunday, one day apart.
-    assert [task["plannedDay"] for task in found] == ["2026-11-19", "2026-11-20", "2026-11-21"]
+    # Made on Wednesday: three sessions over Wednesday to Sunday, one day apart.
+    assert [task["plannedDay"] for task in found] == ["2026-11-18", "2026-11-19", "2026-11-20"]
     assert sessions(tasks_client, NEXT_WEEK) == []
 
 
@@ -87,6 +87,7 @@ def test_lowering_the_target_removes_the_last_open_session_bank_first(
     first, second, third = sessions(tasks_client, WEEK)
     place(tasks_client, first["id"], date(2026, 11, 19))
     place(tasks_client, second["id"], date(2026, 11, 21))
+    to_bank(tasks_client, third["id"])
 
     set_target(tasks_client, goal["id"], 2)
 

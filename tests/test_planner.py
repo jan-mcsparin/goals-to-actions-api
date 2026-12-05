@@ -283,72 +283,124 @@ def goal_id(connection: Connection) -> str:
     return str(connection.execute(text("select id from goals")).scalar_one())
 
 
-def test_a_goal_made_midweek_goes_on_later_days(opened: TestClient) -> None:
-    today = on_today(opened)
-
+def test_a_goal_made_midweek_is_placed_from_today(opened: TestClient) -> None:
     create_goal(opened, lifting(label="Run"))
 
-    assert by_title(opened, "Run") == ["2026-11-19", "2026-11-20", "2026-11-21"]
-    assert on_today(opened) == today
+    # Five days left, three sessions one apart, from the lightest start.
+    assert by_title(opened, "Run") == ["2026-11-18", "2026-11-19", "2026-11-20"]
 
 
-def test_a_goal_made_on_sunday_leaves_its_session_in_the_bank(
-    work: Connection, planner_client: TestClient, fixed_clock: FixedClock
+@pytest.mark.parametrize(
+    "day, placed",
+    [
+        (20, ["2026-11-20", "2026-11-21", "2026-11-22"]),
+        (21, ["2026-11-21", "2026-11-22"]),
+        (22, ["2026-11-22"]),
+    ],
+)
+def test_a_goal_made_late_in_the_week_gets_one_session_a_day_and_no_more(
+    work: Connection,
+    planner_client: TestClient,
+    fixed_clock: FixedClock,
+    day: int,
+    placed: list[str],
 ) -> None:
-    fixed_clock.instant = at(nov(22), 15)
+    fixed_clock.instant = at(nov(day), 15)
+    planner_client.get(f"/api/weeks/{WEEK}")
 
     create_goal(planner_client, lifting(label="Run"))
 
-    assert by_title(planner_client, "Run") == ["bank"]
+    assert by_title(planner_client, "Run") == placed
 
 
-def test_a_raised_target_goes_on_the_lightest_later_day_without_a_session(
+def test_two_goals_made_on_saturday_do_not_stack(
+    work: Connection, planner_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    fixed_clock.instant = at(nov(21), 9)
+    planner_client.get(f"/api/weeks/{WEEK}")
+
+    create_goal(planner_client, lifting(label="Run"))
+    create_goal(planner_client, lifting(label="Swim"))
+
+    assert by_title(planner_client, "Run") == ["2026-11-21", "2026-11-22"]
+    assert by_title(planner_client, "Swim") == ["2026-11-21", "2026-11-22"]
+
+
+def test_a_second_session_put_on_a_day_by_hand_stays(opened: TestClient) -> None:
+    sessions = sorted(
+        (t for t in week_tasks(opened).values() if t["title"] == "Be strong"),
+        key=lambda t: t["plannedDay"],
+    )
+    response = opened.post(
+        f"/api/tasks/{sessions[0]['id']}/place",
+        json={"week": str(WEEK), "day": sessions[1]["plannedDay"]},
+    )
+    assert response.status_code == 200, response.text
+
+    assert by_title(opened, "Be strong") == ["2026-11-21", "2026-11-21", "2026-11-22"]
+
+
+def test_a_raised_target_goes_on_the_lightest_day_without_a_session(
     opened: TestClient, work: Connection
 ) -> None:
-    today = on_today(opened)
-
     set_target(opened, goal_id(work), 4)
 
-    assert by_title(opened, "Be strong") == ["2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22"]
-    assert on_today(opened) == today
+    assert by_title(opened, "Be strong") == ["2026-11-18", "2026-11-20", "2026-11-21", "2026-11-22"]
 
 
-def test_a_new_flexible_item_spreads_over_later_days(opened: TestClient) -> None:
-    today = on_today(opened)
+def test_a_target_raised_on_saturday_adds_nothing_with_both_days_taken(
+    opened: TestClient, work: Connection, fixed_clock: FixedClock
+) -> None:
+    fixed_clock.instant = at(nov(21), 9)
 
+    set_target(opened, goal_id(work), 5)
+
+    assert by_title(opened, "Be strong") == ["2026-11-20", "2026-11-21", "2026-11-22"]
+
+
+def test_a_new_flexible_item_spreads_from_today(opened: TestClient) -> None:
     create_item(
         opened,
         item(name="Walk", schedule={"kind": "flexible", "times": 2, "period": "week"}),
     )
 
-    assert by_title(opened, "Walk") == ["2026-11-20", "2026-11-22"]
-    assert on_today(opened) == today
+    assert by_title(opened, "Walk") == ["2026-11-18", "2026-11-20"]
 
 
-def test_an_item_turned_off_and_on_gets_its_tasks_back_on_later_days_and_nothing_new(
+def test_a_flexible_item_made_on_saturday_gets_one_a_day(
+    opened: TestClient, fixed_clock: FixedClock
+) -> None:
+    fixed_clock.instant = at(nov(21), 9)
+
+    create_item(
+        opened,
+        item(name="Walk", schedule={"kind": "flexible", "times": 3, "period": "week"}),
+    )
+
+    assert by_title(opened, "Walk") == ["2026-11-21", "2026-11-22"]
+
+
+def test_an_item_turned_off_and_on_gets_its_tasks_back_from_today_and_nothing_new(
     opened: TestClient,
 ) -> None:
     before = week_tasks(opened)
-    today = on_today(opened)
     stretch = next(task for task in before.values() if task["title"] == "Stretch")
 
     turn(opened, stretch["recurringItemId"], "off")
     turn(opened, stretch["recurringItemId"], "on")
 
-    # Brought back, they're placed like a new item's tasks: on later days (Jan, Dec 1).
+    # Brought back, they're placed like a new item's tasks (Jan, Dec 1), from today on.
     after = week_tasks(opened)
     assert after.keys() == before.keys()
     assert by_title(opened, "Stretch") == ["2026-11-19", "2026-11-21"]
     others = {i: t for i, t in before.items() if t["title"] != "Stretch"}
     assert {i: t for i, t in after.items() if i in others} == others
-    assert on_today(opened) == today
 
 
 @pytest.mark.parametrize("away, back", [("pause", "resume"), ("end", "go-again")])
-def test_a_goal_brought_back_gets_its_sessions_on_later_days_and_nothing_new(
+def test_a_goal_brought_back_gets_its_sessions_from_today_and_nothing_new(
     opened: TestClient, work: Connection, away: str, back: str
 ) -> None:
-    today = on_today(opened)
     others = {i: t for i, t in week_tasks(opened).items() if t["title"] != "Be strong"}
     sessions = {i for i, t in week_tasks(opened).items() if t["title"] == "Be strong"}
 
@@ -361,8 +413,7 @@ def test_a_goal_brought_back_gets_its_sessions_on_later_days_and_nothing_new(
     assert {i for i, t in after.items() if t["title"] == "Be strong"} == sessions
     days_back = by_title(opened, "Be strong")
     assert len(set(days_back)) == 3
-    assert all(day is not None and day != "bank" and day > "2026-11-18" for day in days_back)
-    assert on_today(opened) == today
+    assert all(day is not None and day != "bank" and day >= "2026-11-18" for day in days_back)
 
 
 def test_a_task_added_by_hand_to_a_goal_comes_back_to_the_bank(
@@ -391,7 +442,7 @@ def test_a_task_added_by_hand_to_a_goal_comes_back_to_the_bank(
     assert by_title(opened, "Buy a belt") == ["bank"]
 
 
-def test_a_goal_resumed_on_the_weeks_last_day_waits_in_the_bank(
+def test_a_goal_resumed_on_the_weeks_last_day_gets_one_session_on_it(
     opened: TestClient, work: Connection, fixed_clock: FixedClock
 ) -> None:
     fixed_clock.instant = at(nov(22), 12)
@@ -400,7 +451,7 @@ def test_a_goal_resumed_on_the_weeks_last_day_waits_in_the_bank(
         response = opened.post(f"/api/goals/{goal_id(work)}/{action}")
         assert response.status_code == 200, response.text
 
-    assert by_title(opened, "Be strong") == ["bank", "bank", "bank"]
+    assert by_title(opened, "Be strong") == ["2026-11-22", "bank", "bank"]
 
 
 def test_a_check_off_made_early_leaves_every_other_row_as_it_was(opened: TestClient) -> None:

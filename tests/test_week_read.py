@@ -54,7 +54,8 @@ def test_the_week_lists_its_days_then_its_bank(tasks_client: TestClient) -> None
 
     assert (week["week"], week["isCurrent"], week["nextWeekOpen"]) == (this_week(), True, False)
     assert titles(week) == ["At six", "Today", "In the bank"]
-    assert week["tasks"][2]["goalLabel"] == "Be strong"
+    banked = next(task for task in week["tasks"] if task["title"] == "In the bank")
+    assert banked["goalLabel"] == "Be strong"
 
 
 def test_next_week_reads_as_open_once_it_is(

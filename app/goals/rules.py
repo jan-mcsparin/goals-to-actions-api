@@ -2,7 +2,7 @@
 transaction."""
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from uuid import UUID, uuid4
 
 from sqlalchemy import Connection
@@ -168,8 +168,8 @@ def change_status(
             back = task_rules.bring_back(
                 connection, user_id, rows, current, owner.planned_through_week
             )
-            # Placed like a new goal's sessions: on later days, around what's there.
-            place_new_work(connection, user_id, back, today + timedelta(days=1))
+            # Placed like a new goal's sessions: from today on, around what's there.
+            place_new_work(connection, user_id, back, today)
             fill_goal(connection, user_id, goal_id, weeks_of(owner, today), today)
     return goal, latest_target(connection, user_id, goal_id)
 

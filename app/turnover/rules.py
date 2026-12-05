@@ -189,10 +189,10 @@ def fill_item(
     for week in weeks_in_play(weeks):
         existing = existing_slots(connection, user_id, week)
         new = make_item_tasks(connection, user_id, item, week, today, existing)
-        made += place_today_or_later(connection, user_id, item, week, today, new)
-    # A change places only on later days: today only changes because of something the person did.
+        made += new
+    # The person just asked for this work, so it may go on today (#70).
     if made:
-        place_new_work(connection, user_id, made, today + timedelta(days=1))
+        place_new_work(connection, user_id, made, today)
 
 
 def rework_item(
@@ -232,30 +232,13 @@ def rework_item(
                 add_generated(connection, user_id, week, item.name, None, item.id, slot)
                 for slot in result.make
             ]
-            made += place_today_or_later(connection, user_id, item, week, today, new)
+            made += new
     if made:
-        place_new_work(connection, user_id, made, today + timedelta(days=1))
+        place_new_work(connection, user_id, made, today)
 
 
 def weeks_in_play(weeks: OpenWeeks) -> tuple[date, ...]:
     return (weeks.current, weeks.next) if weeks.next_open else (weeks.current,)
-
-
-def place_today_or_later(
-    connection: Connection,
-    user_id: UUID,
-    item: models.RecurringItem,
-    week: date,
-    today: date,
-    new: list[UUID],
-) -> list[UUID]:
-    """New tasks of an item due today go on today, since the person just asked for them (not
-    a planner write). Returns the rest, for the planner to place on later days."""
-    if fixed_day(item.schedule_kind, item.weekday, item.day_of_month, week) != today:
-        return new
-    for task_id in new:
-        put_on_day(connection, user_id, task_id, week, today)
-    return []
 
 
 def week_tasks_of(
@@ -301,14 +284,6 @@ def rekey(connection: Connection, user_id: UUID, keys: dict[UUID, Slot], taken: 
         queries.set_task_slot(id=task_id, user_id=user_id, period_start=start, number=number)
 
 
-def put_on_day(connection: Connection, user_id: UUID, task_id: UUID, week: date, day: date) -> None:
-    planner.Querier(connection).place_generated_task(
-        planner.PlaceGeneratedTaskParams(
-            day=day, task_id=task_id, user_id=user_id, week=week, first_day=day
-        )
-    )
-
-
 def fill_goal(
     connection: Connection, user_id: UUID, goal_id: UUID, weeks: OpenWeeks, today: date
 ) -> None:
@@ -326,9 +301,9 @@ def fill_goal(
             continue
         existing = existing_slots(connection, user_id, week)
         made += make_sessions(connection, user_id, goal, target.sessions, week, today, existing)
-    # A change places only on later days: today only changes because of something the person did.
+    # The person just asked for this work, so it may go on today (#70).
     if made:
-        place_new_work(connection, user_id, made, today + timedelta(days=1))
+        place_new_work(connection, user_id, made, today)
 
 
 def trim_goal(

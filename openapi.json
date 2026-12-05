@@ -2037,13 +2037,26 @@
             "title": "Banktaskid",
             "type": "string"
           },
+          "bankWeek": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The bank task's week, when it's another: this week's bank, for a task in next week. Only a task added by hand moves weeks. Empty means `week`.",
+            "title": "Bankweek"
+          },
           "day": {
             "format": "date",
             "title": "Day",
             "type": "string"
           },
           "week": {
-            "description": "The week the change was made in. Refused once either task has left it.",
+            "description": "The week the change was made in: the day's. Refused once either task has left it.",
             "format": "date",
             "title": "Week",
             "type": "string"

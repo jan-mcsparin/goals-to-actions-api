@@ -421,21 +421,57 @@ def check_day(day: date, week: date, today: date, weeks: OpenWeeks) -> None:
 
 def swap(connection: Connection, user_id: UUID, task_id: UUID, swap: Swap, today: date) -> None:
     """Trades a task on a day for one from the bank. Both are checked before either
-    changes."""
+    changes. The bank can be another week's: a task added by hand in this week's bank can take
+    a day in next week, as `place` moves it, and the day's task goes to next week's bank (spec
+    `task-edit` 2)."""
     owner = lock_user(connection, user_id)
     if swap.bank_task_id == task_id:
         raise NotAllowed("A task can't be swapped with itself.")
+    bank_week = swap.bank_week or swap.week
+    across = bank_week != swap.week
+    if across and already_swapped(connection, user_id, task_id, swap):
+        return
+    weeks = open_weeks(today, owner.planned_through_week, owner.closed_through_week)
     to_bank = row_in_week(connection, user_id, task_id, swap.week)
     keep_on_its_day(connection, user_id, task_id, to_bank, None)
-    placed = row_in_week(connection, user_id, swap.bank_task_id, swap.week)
-    check_day(
-        swap.day,
-        swap.week,
-        today,
-        open_weeks(today, owner.planned_through_week, owner.closed_through_week),
-    )
+    placed = row_in_week(connection, user_id, swap.bank_task_id, bank_week)
+    check_day(swap.day, swap.week, today, weeks)
+    if across:
+        check_swap_across(connection, user_id, swap, weeks)
     to_the_bank(connection, user_id, to_bank)
-    set_row(connection, user_id, placed, day=swap.day, placed_by_hand=True, outcome=None)
+    if across:
+        task_weeks.Querier(connection).move_task_week(
+            id=placed.id, user_id=user_id, week=swap.week, planned_day=swap.day
+        )
+    else:
+        set_row(connection, user_id, placed, day=swap.day, placed_by_hand=True, outcome=None)
+
+
+def already_swapped(connection: Connection, user_id: UUID, task_id: UUID, swap: Swap) -> bool:
+    """A swap across weeks sent again: the bank task's row has left the bank's week for the
+    day, and the day's task is in its week's bank."""
+    queries = task_weeks.Querier(connection)
+    placed = in_play(list(queries.list_task_weeks(task_id=swap.bank_task_id, user_id=user_id)))
+    banked = in_play(list(queries.list_task_weeks(task_id=task_id, user_id=user_id)))
+    return (
+        placed is not None
+        and banked is not None
+        and (placed.week, placed.planned_day, placed.placed_by_hand) == (swap.week, swap.day, True)
+        and (banked.week, banked.planned_day) == (swap.week, None)
+    )
+
+
+def check_swap_across(connection: Connection, user_id: UUID, swap: Swap, weeks: OpenWeeks) -> None:
+    """Only into an open week (it has a bank), and only a task added by hand moves weeks."""
+    if swap.week not in weeks:
+        raise NotAllowed("That week hasn't opened.")
+    if get(connection, user_id, swap.bank_task_id).origin != "by_hand":
+        raise NotAllowed("A goal session or a recurring task stays in its own week.")
+    rows = task_weeks.Querier(connection).list_task_weeks(
+        task_id=swap.bank_task_id, user_id=user_id
+    )
+    if any(row.week == swap.week for row in rows):
+        raise NotAllowed("The task already has a row in that week.")
 
 
 def drop(connection: Connection, user_id: UUID, task_id: UUID) -> None:

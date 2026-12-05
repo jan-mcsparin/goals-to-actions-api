@@ -321,6 +321,82 @@ def test_a_swap_with_another_users_task_is_not_found(
     assert swap(tasks_client, theirs, on_today["id"], today()).status_code == 404
 
 
+# swapTasks across weeks (spec `task-edit` 2)
+
+
+def swap_across(client: TestClient, task_id: str, bank_task_id: str, day: date) -> Any:
+    """A task on a day in next week, for one from this week's bank."""
+    return client.post(
+        f"/api/tasks/{task_id}/swap",
+        json={
+            "week": next_week().isoformat(),
+            "bankWeek": this_week().isoformat(),
+            "bankTaskId": bank_task_id,
+            "day": day.isoformat(),
+        },
+    )
+
+
+def test_a_next_week_task_swaps_with_one_added_to_this_weeks_bank(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    open_next_week(connection)
+    tuesday = next_week() + timedelta(days=1)
+    on_tuesday = add_task(tasks_client, title="Fix the bike tire", day=tuesday.isoformat())
+    in_bank = add_task(tasks_client, title="Buy lift passes")
+
+    response = swap_across(tasks_client, on_tuesday["id"], in_bank["id"], tuesday)
+
+    assert response.status_code == 200, response.text
+    assert rows(connection, on_tuesday["id"]) == [(next_week(), None, False, None)]
+    assert rows(connection, in_bank["id"]) == [(next_week(), tuesday, True, None)]
+    assert response.json()["placed"]["week"] == next_week().isoformat()
+
+
+def test_the_same_swap_across_weeks_twice_gives_the_same_answer(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    open_next_week(connection)
+    tuesday = next_week() + timedelta(days=1)
+    on_tuesday = add_task(tasks_client, day=tuesday.isoformat())
+    in_bank = add_task(tasks_client)
+    first = swap_across(tasks_client, on_tuesday["id"], in_bank["id"], tuesday)
+    again = swap_across(tasks_client, on_tuesday["id"], in_bank["id"], tuesday)
+
+    assert (first.status_code, again.status_code) == (200, 200), again.text
+    assert again.json() == first.json()
+
+
+def test_a_goal_session_in_this_weeks_bank_cant_swap_into_next_week(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    create_goal(tasks_client, lifting())
+    session = next(row for row in week_read(tasks_client)["tasks"] if row["goalId"])
+    open_next_week(connection)
+    tuesday = next_week() + timedelta(days=1)
+    on_tuesday = add_task(tasks_client, day=tuesday.isoformat())
+    connection.execute(
+        text("update task_weeks set planned_day = null where task_id = :id"), {"id": session["id"]}
+    )
+
+    response = swap_across(tasks_client, on_tuesday["id"], session["id"], tuesday)
+
+    assert response.status_code == 409
+    assert "stays in its own week" in response.text
+    assert rows(connection, on_tuesday["id"]) == [(next_week(), tuesday, True, None)]
+
+
+def test_a_swap_into_a_week_that_hasnt_opened_is_refused(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    tuesday = next_week() + timedelta(days=1)
+    pinned = add_task(tasks_client, day=tuesday.isoformat())
+    in_bank = add_task(tasks_client)
+
+    assert swap_across(tasks_client, pinned["id"], in_bank["id"], tuesday).status_code == 409
+    assert rows(connection, in_bank["id"]) == [(this_week(), None, False, None)]
+
+
 # dropTask
 
 

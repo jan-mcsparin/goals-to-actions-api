@@ -416,7 +416,13 @@ class Swap(ApiModel):
     """The task in the route goes to the bank; the bank task goes onto the day."""
 
     week: date = Field(
-        description="The week the change was made in. Refused once either task has left it."
+        description="The week the change was made in: the day's. Refused once either task has "
+        "left it."
+    )
+    bank_week: date | None = Field(
+        default=None,
+        description="The bank task's week, when it's another: this week's bank, for a task in "
+        "next week. Only a task added by hand moves weeks. Empty means `week`.",
     )
     bank_task_id: UUID
     day: date

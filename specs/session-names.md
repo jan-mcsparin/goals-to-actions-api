@@ -1,6 +1,6 @@
 # Spec: Name goal sessions after the target's unit
 
-Status: draft, 2026-12-04; decision 1 settled with Jan the same day; finalised when its plan is written. Issue: [#71](https://github.com/jan-mcsparin/goals-to-actions-api/issues/71). From the [design review round 1 brief](../../docs/briefs/design-review-round-1.md), table F (H5); screen `c11-first-goal-today`. An addition to `goals-targets` and `week-turnover`. The front end's [#119](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/119) shows the result; it needs no spec.
+Status: final, 2026-12-04; decisions settled with Jan the same day; plan in `../tasks/plan.md`. Issue: [#71](https://github.com/jan-mcsparin/goals-to-actions-api/issues/71). From the [design review round 1 brief](../../docs/briefs/design-review-round-1.md), table F (H5); screen `c11-first-goal-today`. An addition to `goals-targets` and `week-turnover`. The front end's [#119](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/119) shows the result; it needs no spec.
 
 ## Objective
 
@@ -45,8 +45,8 @@ References: [`goals-targets`](goals-targets.md) (targets, units), [`week-turnove
 
 ## Decisions
 
-1 settled with Jan, 2026-12-04, as recommended; the rest are recommendations to settle when the plan is written.
+All settled with Jan, 2026-12-04, as recommended.
 
 1. **An amount target has no session noun** ("25 miles over 4 sessions": the unit is miles). **Settled: keep the goal's label** as the title for these. The alternatives are "Miles session" (reads badly) or a new optional field on the target, "Each one is a…" ("run"), which adds a column, a form field and a migration for one goal type. Revisit after the second design review if amount goals read badly.
-2. **Sessions already made.** **Recommended: leave them.** Only the current week and next week hold open sessions, so the old titles are gone within a week; a data migration would need the singular rule in SQL.
-3. **Where the title comes from.** **Recommended: stored by the API** (3). Building it on the phone would put a rule in the front end (ADR-008) and break the task sheet's per-task rename.
+2. **Sessions already made.** **Settled: leave them.** Only the current week and next week hold open sessions, so the old titles are gone within a week; a data migration would need the singular rule in SQL.
+3. **Where the title comes from.** **Settled: stored by the API** (3). Building it on the phone would put a rule in the front end (ADR-008) and break the task sheet's per-task rename.

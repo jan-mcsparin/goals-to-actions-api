@@ -24,6 +24,7 @@ from app.db import (
 from app.db.users import GetUserRow
 from app.errors import NotAllowed, NotFound
 from app.goals.models import TYPE_IN_DATABASE, GoalEdit, NewGoal, WeeklyTargetInput
+from app.goals.sessions import session_title
 from app.planner import place_new_work
 from app.tasks import rules as task_rules
 from app.turnover.rules import fill_goal, trim_goal
@@ -78,11 +79,11 @@ def create(
 
 
 def update(
-    connection: Connection, user_id: UUID, goal_id: UUID, edit: GoalEdit
+    connection: Connection, user_id: UUID, goal_id: UUID, edit: GoalEdit, today: date
 ) -> tuple[models.Goal, models.WeeklyTarget | None]:
     """Changes what the person typed. A goal can stay under its retired aspiration, but can't
-    be moved under one."""
-    lock_user(connection, user_id)
+    be moved under one. An amount target's open sessions follow a new label."""
+    owner = lock_user(connection, user_id)
     queries = goals.Querier(connection)
     goal = queries.get_goal(id=goal_id, user_id=user_id)
     if goal is None:
@@ -108,6 +109,12 @@ def update(
         )
     )
     assert updated is not None
+    weeks = weeks_of(owner, today)
+    for week in (weeks.current, weeks.next) if weeks.next_open else (weeks.current,):
+        new_title = current_title(connection, user_id, updated, week)
+        if new_title is not None:
+            old_title = current_title(connection, user_id, goal, week)
+            rename_sessions(connection, user_id, goal_id, week, old_title, new_title)
     return updated, latest_target(connection, user_id, goal_id)
 
 
@@ -123,11 +130,38 @@ def set_weekly_target(
     if goal.type != "building":
         raise NotAllowed("Only a building goal has a weekly target.")
     week = target_week(today, owner.planned_through_week, owner.closed_through_week)
+    # The target week is next week once it's open, so it's the only week the change reaches.
+    old_title = current_title(connection, user_id, goal, week)
     set_up = set_target(connection, user_id, goal_id, target, week)
+    new_title = session_title(set_up.kind, set_up.unit, goal.label)
+    rename_sessions(connection, user_id, goal_id, week, old_title, new_title)
     if goal.status == "active":
         trim_goal(connection, user_id, goal_id, week, set_up.sessions)
         fill_goal(connection, user_id, goal_id, weeks_of(owner, today), today)
     return goal, set_up, sessions_in(connection, user_id, goal_id, week)
+
+
+def current_title(
+    connection: Connection, user_id: UUID, goal: models.Goal, week: date
+) -> str | None:
+    """What the target in force that week names the goal's sessions."""
+    target = weekly_targets.Querier(connection).goal_weekly_target_for(
+        goal_id=goal.id, user_id=user_id, effective_from=week
+    )
+    return None if target is None else session_title(target.kind, target.unit, goal.label)
+
+
+def rename_sessions(
+    connection: Connection, user_id: UUID, goal_id: UUID, week: date, old: str | None, new: str
+) -> None:
+    """The week's open sessions still titled what the goal's target named them take the new
+    name."""
+    if old is not None and new != old:
+        tasks.Querier(connection).rename_goal_open_sessions(
+            tasks.RenameGoalOpenSessionsParams(
+                new_title=new, goal_id=goal_id, user_id=user_id, week=week, old_title=old
+            )
+        )
 
 
 @dataclass(frozen=True)

@@ -11,6 +11,7 @@ from app.database import set_audit_action
 from app.db import goals, models, planner, recurring_items, tasks, turnover, users, weekly_targets
 from app.db.users import GetUserRow
 from app.errors import NotAllowed
+from app.goals.sessions import session_title
 from app.planner import place_new_work
 from app.tasks.rules import add_row, hide, set_outcome
 from app.turnover.due import ItemSchedule, Slot, fixed_day, goal_slots, item_slots, period_start
@@ -130,8 +131,8 @@ def open_week(connection: Connection, user_id: UUID, week: date, today: date) ->
     planner and marks the week opened."""
     made: list[UUID] = []
     existing = existing_slots(connection, user_id, week)
-    for goal, sessions in active_goals(connection, user_id, week):
-        made += make_sessions(connection, user_id, goal, sessions, week, today, existing)
+    for goal, target in active_goals(connection, user_id, week):
+        made += make_sessions(connection, user_id, goal, target, week, today, existing)
     for item in recurring_items.Querier(connection).list_recurring_items(user_id=user_id):
         if item.active:
             made += make_item_tasks(connection, user_id, item, week, today, existing)
@@ -149,15 +150,16 @@ def make_sessions(
     connection: Connection,
     user_id: UUID,
     goal: models.Goal,
-    sessions: int,
+    target: models.WeeklyTarget,
     week: date,
     today: date,
     existing: set[tuple[UUID | None, UUID | None, date, int]],
 ) -> list[UUID]:
-    """The goal's sessions for the week that aren't there yet."""
+    """The goal's sessions for the week that aren't there yet, named by the target."""
+    title = session_title(target.kind, target.unit, goal.label)
     return [
-        add_generated(connection, user_id, week, goal.label, goal.id, None, slot)
-        for slot in goal_slots(sessions, week, max(goal.start_date, today))
+        add_generated(connection, user_id, week, title, goal.id, None, slot)
+        for slot in goal_slots(target.sessions, week, max(goal.start_date, today))
         if (goal.id, None, *slot) not in existing
     ]
 
@@ -300,7 +302,7 @@ def fill_goal(
         if target is None:
             continue
         existing = existing_slots(connection, user_id, week)
-        made += make_sessions(connection, user_id, goal, target.sessions, week, today, existing)
+        made += make_sessions(connection, user_id, goal, target, week, today, existing)
     # The person just asked for this work, so it may go on today (#70).
     if made:
         place_new_work(connection, user_id, made, today)
@@ -353,9 +355,9 @@ def existing_slots(
 
 def active_goals(
     connection: Connection, user_id: UUID, week: date
-) -> list[tuple[models.Goal, int]]:
+) -> list[tuple[models.Goal, models.WeeklyTarget]]:
     targets = {
-        target.goal_id: target.sessions
+        target.goal_id: target
         for target in weekly_targets.Querier(connection).weekly_targets_for(
             user_id=user_id, effective_from=week
         )

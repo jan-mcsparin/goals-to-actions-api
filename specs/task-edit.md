@@ -1,6 +1,6 @@
 # Spec: What the task sheet needs from the API
 
-Status: draft, 2026-12-04; the new column (`tasks.step_position`) approved by Jan the same day; decisions 1, 2, 5 and 6 settled by Jan 2026-12-05; finalised when its plan is written. Issue: [#72](https://github.com/jan-mcsparin/goals-to-actions-api/issues/72). From the [design review round 1 brief](../../docs/briefs/design-review-round-1.md), part A (and part B's steps). An addition to `tasks-week`, `on-a-day` and `place-waiting`. The front end's [#112](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/112) ([`specs/112-task-sheet.md`](../../web-frontend/specs/112-task-sheet.md)) and #113 (a one-off goal's steps) wait on it.
+Status: built 2026-12-05; the new column (`tasks.step_position`) approved by Jan 2026-12-04; decisions 1, 2, 5 and 6 settled by Jan 2026-12-05, 3 and 4 as recommended; plan in `../tasks/plan.md`. What changed while building is under As built. Issue: [#72](https://github.com/jan-mcsparin/goals-to-actions-api/issues/72). From the [design review round 1 brief](../../docs/briefs/design-review-round-1.md), part A (and part B's steps). An addition to `tasks-week`, `on-a-day` and `place-waiting`. The front end's [#112](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/112) ([`specs/112-task-sheet.md`](../../web-frontend/specs/112-task-sheet.md)) and #113 (a one-off goal's steps) wait on it.
 
 ## Objective
 
@@ -25,7 +25,7 @@ References: [`tasks-week`](tasks-week.md) (the queueable writes and their rules)
 
 ### 1. `updateTask` becomes queueable
 
-The sheet's Save can rename a task on a train. `updateTask` already states its end result (sent whole), so a repeat changes nothing; it joins the queueable writes (shared decision 14) with decision 15's answers: a 404 for a deleted task, and a **409 for a task that is no longer open** (done, dropped, lapsed), so a late rename doesn't change history. It also refuses (409) a `timeOfDay` on a task with no day, which the phone never sends; a waiting task keeps only its due date.
+The sheet's Save can rename a task on a train. `updateTask` already states its end result (sent whole), so a repeat changes nothing; it joins the queueable writes (shared decision 14) with decision 15's answers: a 404 for a deleted task, and a **409 for a task that is no longer open** (done, dropped, lapsed), so a late rename doesn't change history.
 
 ### 2. Swap across weeks
 
@@ -68,7 +68,7 @@ Editing a recurring item (sent whole, so any change) renames every open task of 
 
 - `updateTask`: description says it's queueable and its 409s.
 - `Swap.bankWeek` (optional date).
-- `sendTaskLater` (new), `reorderSteps` (new), and the goal page's steps in hand order with each step's `position`.
+- `sendTaskLater` (new), `reorderSteps` (new), and the goal page's steps in hand order.
 - `moveTaskToBank`: description, a waiting task gets a row.
 
 ## Where the code changes
@@ -94,7 +94,7 @@ Through the client: a rename after a task is done is a 409, and on an open task 
 
 ## Decisions
 
-1, 2, 5 and 6 settled by Jan, 2026-12-05. 3 and 4 are recommendations, settled when the plan is written.
+1, 2, 5 and 6 settled by Jan, 2026-12-05; 3 and 4 taken as recommended when the plan was written.
 
 1. **One `PATCH` that also takes the day** (the issue's first criterion), or keep the separate actions. **Settled: keep them.** The phone's queue already sends place, bank and swap, each with its own rules and 409s, and the sheet's Save can send an edit followed by a place in order. One PATCH would repeat every rule of `place` and `bank` in a second place, and change a body the queue relies on. The issue's first criterion is replaced by this spec's 1.
 2. **Swap across weeks for generated bank tasks.** **Settled: refuse** (2), keeping "a session stays in its own week". The alternative lets a session from this week's bank move into next week, where it would no longer count for this week's target.
@@ -102,3 +102,13 @@ Through the client: a rename after a task is done is a 409, and on an open task 
 4. **Later deletes the row** rather than closing it with an outcome. **Recommended**, because the row only said where the step was, and nothing reads a step's past weeks. The audit log keeps it.
 5. **Delete on generated tasks.** The issue asked the API to refuse it. **Settled: the phone hides it, the API allows it** (What changes, 5), so spec 038's mistaken-target case still works. The issue's criterion is replaced by this.
 6. **A recurring task renamed by hand, then its item edited.** **Settled: the hand name stays** (6), as for goal sessions.
+
+## As built
+
+- **No 409 for a time on a task with no day.** A task in the bank can already have one (`addTask` allows it), and the rule would have made the phone send place before edit.
+- **No `position` on the steps the goal page returns:** the list comes in hand order, which is all the phone needs.
+- **A swap across weeks sent again gives the same answer** (`already_swapped`): after the first, the bank task's row has left `bankWeek`, so the week check alone would have refused it.
+- **Later soft-deletes the row** (`DeleteTaskWeek`). `task_weeks_one_per_week` became a unique index over rows not deleted (migration `20261205000000`), so a step sent Later can come back to the same week.
+- **`step_position` is unique per goal among steps not dropped or deleted** (a partial unique index; a deferrable constraint would break the bare `on conflict do nothing` that adds generated tasks). A reorder clears the listed steps' positions, then sets them; a list already in order writes nothing. A dropped step's position stays, outside the index.
+- **`moveTaskToBank` now takes the time zone** (`Today`), for the current week a waiting step goes to.
+- **Code:** `app/tasks/rules.py` (`update`, `swap`, `already_swapped`, `check_swap_across`, `move_to_bank`, `bank_waiting`, `later`, `is_step`, `reorder_steps`), `app/tasks/models.py` (`Swap.bank_week`, `StepOrder`), `app/tasks/routes.py` (`send_task_later`), `app/goals/routes.py` (`reorder_steps`), `app/recurring_items/rules.py`; `db/queries/tasks.sql`, `db/queries/task_weeks.sql`; two migrations. Tests: `tests/test_task_moves.py`, `tests/test_step_order.py`, `tests/test_item_edits.py`, `tests/test_queued_writes.py`, `tests/test_repeats.py`, `tests/test_user_lock.py`.

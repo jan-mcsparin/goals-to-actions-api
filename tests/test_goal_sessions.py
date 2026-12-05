@@ -14,6 +14,7 @@ from tests.test_aspirations import audit_rows
 from tests.test_check_off import check_off
 from tests.test_goals import ZONE, create_goal, lifting, save_goal
 from tests.test_task_moves import drop, place, to_bank
+from tests.test_tasks import add_task
 
 WEEK = date(2026, 11, 16)
 NEXT_WEEK = date(2026, 11, 23)
@@ -399,3 +400,17 @@ def test_renaming_an_amount_goal_on_sunday_evening_renames_both_weeks(
 
     assert titles(tasks_client, WEEK) == ["Run"] * 2
     assert titles(tasks_client, NEXT_WEEK) == ["Run"] * 2
+
+
+def test_a_new_unit_leaves_a_task_added_by_hand_under_the_goal_alone(
+    tasks_client: TestClient,
+) -> None:
+    goal = create_goal(tasks_client, lifting())
+    add_task(tasks_client, title="Lifting session", goalId=goal["id"])
+
+    change_target(tasks_client, goal["id"], GYM)
+
+    week = tasks_client.get(f"/api/weeks/{WEEK}").json()["tasks"]
+    by_hand = [task["title"] for task in week if task["origin"] == "byHand"]
+    assert by_hand == ["Lifting session"]
+    assert titles(tasks_client, WEEK) == ["Gym session"] * 3

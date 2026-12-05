@@ -312,7 +312,7 @@ def test_a_new_unit_leaves_done_dropped_and_renamed_sessions_alone(
 
     change_target(tasks_client, goal["id"], {"kind": "count", "sessions": 4, "unit": "lifts"})
 
-    found = dict(
+    found: dict[str, str] = dict(
         connection.execute(
             text("select id::text, title from tasks where id::text = any(:ids)"), {"ids": ids}
         ).all()

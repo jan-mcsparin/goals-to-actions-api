@@ -67,6 +67,11 @@ class GoalPage(ApiModel):
     week_progress: WeekProgress | None = Field(
         description="This week against its target. Empty without a target this week."
     )
+    sessions_this_week: int | None = Field(
+        description="The goal's open and done sessions this week: one a day, so fewer than "
+        "the target when it was set with only part of the week left. Empty without a target "
+        "this week."
+    )
     steps: list[Task] = Field(
         description="A one-off goal's tasks, done and not, in the order added; dropped ones "
         "left out. Empty for other goals."

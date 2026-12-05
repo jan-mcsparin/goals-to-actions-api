@@ -12,6 +12,7 @@ from sqlalchemy import Connection, text
 from tests.conftest import FixedClock
 from tests.test_check_off import check_off
 from tests.test_goals import ZONE, create_goal, lifting, save_goal
+from tests.test_milestones import page
 from tests.test_task_moves import place, to_bank
 
 WEEK = date(2026, 11, 16)
@@ -245,3 +246,24 @@ def test_a_done_session_still_counts(tasks_client: TestClient) -> None:
     )
 
     assert response.json()["sessionsThisWeek"] == 3
+
+
+# The goal's page says the same all week (#81), so its Progress can.
+
+
+def test_the_goal_page_says_two_fit_after_a_saturday_start(
+    tasks_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    fixed_clock.instant = SATURDAY
+    goal = create_goal(tasks_client, lifting())
+
+    assert page(tasks_client, goal["id"])["sessionsThisWeek"] == 2
+
+
+def test_the_goal_page_has_no_count_before_its_target_starts(
+    tasks_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    fixed_clock.instant = SUNDAY_EVENING
+    goal = create_goal(tasks_client, lifting())
+
+    assert page(tasks_client, goal["id"])["sessionsThisWeek"] is None

@@ -13,6 +13,7 @@ from tests.conftest import FixedClock
 from tests.test_aspirations import audit_rows
 from tests.test_check_off import check_off
 from tests.test_goals import ZONE, create_goal, lifting, save_goal
+from tests.test_milestones import page
 from tests.test_task_moves import drop, place, to_bank
 from tests.test_tasks import add_task
 
@@ -247,6 +248,60 @@ def test_a_done_session_still_counts(tasks_client: TestClient) -> None:
     )
 
     assert response.json()["sessionsThisWeek"] == 3
+
+
+# The goal's page says the same all week (#81), so its Progress can.
+
+
+def test_the_goal_page_says_two_fit_after_a_saturday_start(
+    tasks_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    fixed_clock.instant = SATURDAY
+    goal = create_goal(tasks_client, lifting())
+
+    assert page(tasks_client, goal["id"])["sessionsThisWeek"] == 2
+
+
+def test_the_goal_page_has_no_count_before_its_target_starts(
+    tasks_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    fixed_clock.instant = SUNDAY_EVENING
+    goal = create_goal(tasks_client, lifting())
+
+    assert page(tasks_client, goal["id"])["sessionsThisWeek"] is None
+
+
+def test_a_dropped_session_still_counts_as_one_that_fit(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+    dropped, *_ = sessions(tasks_client, WEEK)
+    assert drop(tasks_client, dropped["id"]).status_code == 200
+
+    assert page(tasks_client, goal["id"])["sessionsThisWeek"] == 3
+    response = tasks_client.put(
+        f"/api/goals/{goal['id']}/weekly-target",
+        json={"kind": "count", "sessions": 4, "unit": "lifting sessions"},
+    )
+    assert response.json()["sessionsThisWeek"] == 4
+
+
+def test_a_deleted_session_leaves_the_count(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+    deleted, *_ = sessions(tasks_client, WEEK)
+    assert tasks_client.delete(f"/api/tasks/{deleted['id']}").status_code == 204
+
+    assert page(tasks_client, goal["id"])["sessionsThisWeek"] == 2  # as if never made
+
+
+def test_a_paused_goal_has_no_count(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+    assert tasks_client.post(f"/api/goals/{goal['id']}/pause").status_code == 200
+
+    assert page(tasks_client, goal["id"])["sessionsThisWeek"] is None
+    response = tasks_client.put(
+        f"/api/goals/{goal['id']}/weekly-target",
+        json={"kind": "count", "sessions": 4, "unit": "lifting sessions"},
+    )
+    assert response.json()["sessionsThisWeek"] is None
 
 
 def titles(client: TestClient, week: date) -> list[str]:

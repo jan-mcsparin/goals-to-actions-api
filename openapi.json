@@ -708,6 +708,18 @@
             ],
             "description": "A quitting goal's record; empty for others."
           },
+          "sessionsThisWeek": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sessions the goal made this week, dropped ones included: one a day, so fewer than the target when it was set with only part of the week left. One deleted, or taken off by a lower target, doesn't count. Empty without a target this week, or when the goal isn't active.",
+            "title": "Sessionsthisweek"
+          },
           "steps": {
             "description": "A one-off goal's tasks, done and not, in the order added; dropped ones left out. Empty for other goals.",
             "items": {
@@ -734,6 +746,7 @@
           "milestones",
           "progress",
           "weekProgress",
+          "sessionsThisWeek",
           "steps",
           "latest",
           "quitRecord"
@@ -1885,7 +1898,7 @@
                 "type": "null"
               }
             ],
-            "description": "The goal's sessions in the week its target applies to first (this week, or next week once it's open), after the save: one a day, so fewer than the target when only part of the week is left. Empty without a target.",
+            "description": "The goal's sessions in the week its target applies to first (this week, or next week once it's open), after the save: one a day, so fewer than the target when only part of the week is left. A dropped one still counts; one deleted, or taken off by a lower target, doesn't. Empty without a target, or when the goal isn't active.",
             "title": "Sessionsthisweek"
           },
           "slipped": {

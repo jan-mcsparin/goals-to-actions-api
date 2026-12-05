@@ -107,3 +107,9 @@ What changed or was settled while building (the plan is in git history, `tasks/p
 - **New operations:** `wrapUpWeek`, `getUpcoming`, `answerStillMatters` (keep, schedule or drop). `Task` gained `atClose` and `stillMatters`.
 - **Not built, by design:** placing anything on a day. `app/planner.py` has `place_new_work`, called with every new task and doing nothing until `planner` (#10).
 
+## Changed by #71 (2026-12-04)
+
+Spec [`session-names`](session-names.md), from the design review (table F, H5).
+
+- **A session is named by its target** (`app/goals/sessions.py`): a count target's unit in the singular ("lifting sessions" → "Lifting session"), an amount target's goal label. Stored on the task when it's made, as before.
+- **A unit or kind change** (`setWeeklyTarget`) renames the target week's open sessions still titled what the old target named them. **A goal rename** (`updateGoal`) does the same in each open week whose target is an amount. A session renamed by hand, done, dropped or lapsed keeps its title; so do sessions made before this shipped.

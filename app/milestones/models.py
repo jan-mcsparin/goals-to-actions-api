@@ -68,9 +68,10 @@ class GoalPage(ApiModel):
         description="This week against its target. Empty without a target this week."
     )
     sessions_this_week: int | None = Field(
-        description="The sessions the goal made this week, removed ones included: one a day, "
-        "so fewer than the target when it was set with only part of the week left. Empty "
-        "without a target this week, or when the goal isn't active."
+        description="The sessions the goal made this week, dropped ones included: one a day, "
+        "so fewer than the target when it was set with only part of the week left. One deleted, "
+        "or taken off by a lower target, doesn't count. Empty without a target this week, or "
+        "when the goal isn't active."
     )
     steps: list[Task] = Field(
         description="A one-off goal's tasks, done and not, in the order added; dropped ones "

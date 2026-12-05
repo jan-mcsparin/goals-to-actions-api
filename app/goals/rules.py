@@ -211,8 +211,8 @@ def check_aspiration(connection: Connection, user_id: UUID, aspiration_id: UUID)
 
 def sessions_in(connection: Connection, user_id: UUID, goal: models.Goal, week: date) -> int | None:
     """The sessions the goal made in `week`, so how many fit; `None` without a target there,
-    or when the goal isn't active (a paused goal's are set aside). A session removed still
-    counts: it fit, and its slot isn't filled again."""
+    or when the goal isn't active (a paused goal's are set aside). A dropped session still
+    counts: it fit, and its slot isn't filled again. One deleted is as if never made."""
     if goal.status != "active":
         return None
     target = weekly_targets.Querier(connection).goal_weekly_target_for(

@@ -269,10 +269,10 @@ def test_the_goal_page_has_no_count_before_its_target_starts(
     assert page(tasks_client, goal["id"])["sessionsThisWeek"] is None
 
 
-def test_a_removed_session_still_counts_as_one_that_fit(tasks_client: TestClient) -> None:
+def test_a_dropped_session_still_counts_as_one_that_fit(tasks_client: TestClient) -> None:
     goal = create_goal(tasks_client, lifting())
-    removed, *_ = sessions(tasks_client, WEEK)
-    assert drop(tasks_client, removed["id"]).status_code == 200
+    dropped, *_ = sessions(tasks_client, WEEK)
+    assert drop(tasks_client, dropped["id"]).status_code == 200
 
     assert page(tasks_client, goal["id"])["sessionsThisWeek"] == 3
     response = tasks_client.put(
@@ -280,6 +280,14 @@ def test_a_removed_session_still_counts_as_one_that_fit(tasks_client: TestClient
         json={"kind": "count", "sessions": 4, "unit": "lifting sessions"},
     )
     assert response.json()["sessionsThisWeek"] == 4
+
+
+def test_a_deleted_session_leaves_the_count(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+    deleted, *_ = sessions(tasks_client, WEEK)
+    assert tasks_client.delete(f"/api/tasks/{deleted['id']}").status_code == 204
+
+    assert page(tasks_client, goal["id"])["sessionsThisWeek"] == 2  # as if never made
 
 
 def test_a_paused_goal_has_no_count(tasks_client: TestClient) -> None:

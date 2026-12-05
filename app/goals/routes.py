@@ -68,8 +68,7 @@ def create_goal(
     goal_id: UUID, body: NewGoal, database: CurrentDatabase, user_id: CurrentUserId, today: Today
 ) -> SavedGoal:
     with database.transaction(user_id, "create goal") as connection:
-        row, target = rules.create(connection, user_id, goal_id, body, today)
-        fitted = rules.sessions_this_week(connection, user_id, goal_id, today)
+        row, target, fitted = rules.create(connection, user_id, goal_id, body, today)
     return SavedGoal.saved(row, target, today, fitted)
 
 
@@ -91,8 +90,7 @@ def set_weekly_target(
     today: Today,
 ) -> SavedGoal:
     with database.transaction(user_id, "set weekly target") as connection:
-        row, target = rules.set_weekly_target(connection, user_id, goal_id, body, today)
-        fitted = rules.sessions_this_week(connection, user_id, goal_id, today)
+        row, target, fitted = rules.set_weekly_target(connection, user_id, goal_id, body, today)
     return SavedGoal.saved(row, target, today, fitted)
 
 

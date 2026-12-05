@@ -10,7 +10,7 @@ def session_title(kind: str, unit: str, label: str) -> str:
     goal's label."""
     if kind != "count":
         return label
-    single = singular(unit)
+    single = singular(unit) or unit  # "s" alone has no singular, and a title can't be blank
     return single[:1].upper() + single[1:]
 
 

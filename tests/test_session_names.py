@@ -19,6 +19,7 @@ from app.goals.sessions import session_title
         ("Pages", "Page"),
         ("swim", "Swim"),
         ("PT sessions", "PT session"),
+        ("s", "S"),
     ],
 )
 def test_a_count_target_names_its_sessions_after_the_unit(unit: str, title: str) -> None:

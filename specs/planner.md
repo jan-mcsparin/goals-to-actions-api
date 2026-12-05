@@ -31,9 +31,9 @@ References: [`product-rules.md`](../../docs/product-rules.md#planning), [`flows.
 ## When it runs
 
 1. **The first placement,** when a week opens (`week-turnover`), in the same transaction. It places the new week's recurring work and may use any day from today on. Opened on Sunday evening, that is the whole week.
-2. **New recurring work,** in the transaction that creates it: a new building goal's sessions, a session added by a raised target, a new or changed recurring item's tasks, and sessions or recurring tasks made fresh when a goal or item comes back. It places only the arriving tasks, on days after today. With no day after today left in the week, they stay in the bank. An edited recurring item's own tasks moving to their new day is the edit's write, not the planner's ([`recurring-edit`](recurring-edit.md)).
+2. **New recurring work,** in the transaction that creates it: a new building goal's sessions, a session added by a raised target, a new or changed recurring item's tasks, and sessions or recurring tasks made fresh when a goal or item comes back. It places only the arriving tasks, from today on (changed by #70: on days after today before). What doesn't fit stays in the bank. An edited recurring item's own tasks moving to their new day is the edit's write, not the planner's ([`recurring-edit`](recurring-edit.md)).
 
-It never runs because a slot came free, and never for a carry-over: carry-overs arrive in the bank. A task the person sent to the bank or added to the bank stays there until they place it. Recurring work brought back by resuming, reopening or going again with a goal, or turning an item back on, is placed like new work, on later days (decided 2026-12-01, #68); a task added by hand brought back that way goes to the bank.
+It never runs because a slot came free, and never for a carry-over: carry-overs arrive in the bank. A task the person sent to the bank or added to the bank stays there until they place it. Recurring work brought back by resuming, reopening or going again with a goal, or turning an item back on, is placed like new work, from today on (decided 2026-12-01, #68; today since #70); a task added by hand brought back that way goes to the bank.
 
 This is why `task_weeks` needs no extra column: the planner only places tasks created in its own transaction.
 
@@ -69,13 +69,13 @@ This is why `task_weeks` needs no extra column: the planner only places tasks cr
 
 ## Boundaries
 
-As shared. **Ask first:** any change to a planning rule in `product-rules.md`; placing anything that isn't recurring work. **Never:** a write to a hand-placed row; a write to today or an earlier day after the week's first placement; a run triggered by a slot coming free.
+As shared. **Ask first:** any change to a planning rule in `product-rules.md`; placing anything that isn't recurring work. **Never:** a write to a hand-placed row; a write to an earlier day, or to today for anything but work the person just asked for (#70); a run triggered by a slot coming free.
 
 ## Success criteria
 
 - [x] When a week opens, its recurring work is on days by the rules above, and everything else is in the bank.
-- [x] After the first placement, Today is byte-for-byte the same before and after any planner run.
-- [x] New recurring work is placed on later days, and nothing else moves.
+- [x] After the first placement, Today changes only by new recurring work the person just asked for (#70).
+- [x] New recurring work is placed from today on (#70), and nothing else moves.
 - [x] The week's read marks a day at the cap as full; nothing is moved because of it.
 - [x] The front end's types are regenerated from the new schema and its mock client compiles against them.
 - [x] The four checks pass.
@@ -90,8 +90,8 @@ Settled with Jan when the plan was written (`../tasks/plan.md`, 2026-11-19):
 
 - **A day is full at the cap**, not only over it: 4 tasks on Normal. Done tasks count; dropped and set-aside ones don't. The week read carries `days`, seven `{ day, cap, full }`.
 - **The cap stays out of placing.** Spreading already prefers the lightest days; skipping full days would be one more automatic rule. Less automation, more left to the person.
-- **More tasks than days left:** one on each day, then the rest spread again over the lightest.
-- **A raised target when every day left already holds one of the goal's sessions** goes on the lightest day, ties to the earlier.
+- **More tasks than days left:** one on each day; the rest stay in the bank. (Was: the rest spread again over the lightest days, which put two sessions on a day; changed by #70.)
+- **A raised target when every day left already holds one of the goal's sessions** stays in the bank. (Was: the lightest day; changed by #70.)
 - **A goal or item that starts later in the week** isn't placed before its start date.
 - **A new fixed-day item due today goes on today.** "Left to other slices" gave this to `recurring-items`, which hadn't built it; it was built here, in `fill_item`, as a write the person asked for rather than a planner write. Turning an item back on does the same.
 
@@ -100,3 +100,11 @@ Found while building:
 - **The database refuses the two forbidden writes in the planner's one query** (`PlaceGeneratedTask` in `db/queries/planner.sql`): it only places a row still in the bank, not placed by hand and unsettled, on a day on or after the first day allowed. No trigger: the database can't know the phone's today.
 - **A task pinned to a day in a week that hasn't opened** ([`on-a-day`](on-a-day.md), #50) keeps its day when the week opens: `PlaceGeneratedTask` never writes to a row placed by hand, and `ListWeekPlaces` counts it as that day's load, so recurring work is placed around it.
 - **Opening a week is audited as "open week"** even when no week closes first. Before, an opening with nothing to close was recorded as "close week".
+
+## Changed by #70 (2026-12-04)
+
+From the design review (brief `design-review-round-1.md`, table F, C1). A goal added on Friday got two sessions on Saturday: making counted the days left with today, placing started tomorrow, and spreading wrapped round.
+
+- **At most one task per goal or flexible item per day.** `spread` and `beside` never put a second on a day; what doesn't fit stays in the bank. Fixed-day items are unchanged, and a second session put on a day by hand stays.
+- **New recurring work is placed from today on** (Jan, 2026-12-04), so the days counted for making it and the days for placing it are the same: a 3-a-week goal added on Saturday makes and places Saturday and Sunday. `place_today_or_later` and `put_on_day` went, since the planner now covers a fixed-day task due today.
+- **`createGoal` and `setWeeklyTarget` return `SavedGoal`:** the goal plus `sessionsThisWeek`, its open and done sessions in the target's week, so the phone can say "2 of 3 fit in what's left of this week".

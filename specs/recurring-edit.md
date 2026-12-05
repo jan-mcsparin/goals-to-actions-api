@@ -33,7 +33,7 @@ References: [`recurring-items`](recurring-items.md), [`week-turnover`](week-turn
 
 ## The contract
 
-No new routes, models or fields. `openapi.json` changes only in `updateRecurringItem`'s description: "Changes the item. Its open tasks are renamed; this week's tasks, and next week's once it's open, follow the new schedule: fixed-day tasks move to their new day from today on, missing ones are added on later days, and extra open ones are removed. A task placed by hand or done stays."
+No new routes, models or fields. `openapi.json` changes only in `updateRecurringItem`'s description: "Changes the item. Its open tasks are renamed; this week's tasks, and next week's once it's open, follow the new schedule: fixed-day tasks move to their new day from today on, missing ones are added on later days, and extra open ones are removed. A task placed by hand or done stays." (Since #70: "from today on".)
 
 The phone reads the week again after the edit (spec 076); this write isn't queued.
 

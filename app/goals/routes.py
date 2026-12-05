@@ -12,6 +12,7 @@ from app.goals.models import (
     GoalList,
     ListedGoal,
     NewGoal,
+    SavedGoal,
     WeeklyTargetInput,
 )
 from app.milestones.models import GoalPage
@@ -65,10 +66,10 @@ def get_goal(
 @router.put("/{goal_id}", responses=NOT_FOUND | NOT_ALLOWED)
 def create_goal(
     goal_id: UUID, body: NewGoal, database: CurrentDatabase, user_id: CurrentUserId, today: Today
-) -> Goal:
+) -> SavedGoal:
     with database.transaction(user_id, "create goal") as connection:
-        row, target = rules.create(connection, user_id, goal_id, body, today)
-    return Goal.from_row(row, target, today)
+        row, target, fitted = rules.create(connection, user_id, goal_id, body, today)
+    return SavedGoal.saved(row, target, today, fitted)
 
 
 @router.patch("/{goal_id}", responses=NOT_FOUND | NOT_ALLOWED)
@@ -87,10 +88,10 @@ def set_weekly_target(
     database: CurrentDatabase,
     user_id: CurrentUserId,
     today: Today,
-) -> Goal:
+) -> SavedGoal:
     with database.transaction(user_id, "set weekly target") as connection:
-        row, target = rules.set_weekly_target(connection, user_id, goal_id, body, today)
-    return Goal.from_row(row, target, today)
+        row, target, fitted = rules.set_weekly_target(connection, user_id, goal_id, body, today)
+    return SavedGoal.saved(row, target, today, fitted)
 
 
 def change_status(

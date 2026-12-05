@@ -26,17 +26,17 @@ order by task_weeks.week, tasks.number, tasks.id;
 -- A week's tasks that are open or done, and where each is: on a day, or in the bank. What
 -- the planner counts as a day's load, and the full-day mark.
 -- name: ListWeekPlaces :many
-select task_weeks.task_id, tasks.goal_id, tasks.recurring_item_id, task_weeks.planned_day
+select task_weeks.task_id, tasks.goal_id, tasks.recurring_item_id, tasks.origin,
+  task_weeks.planned_day
 from task_weeks
 join tasks on tasks.id = task_weeks.task_id and tasks.deleted_at is null
 where task_weeks.user_id = $1 and task_weeks.week = $2 and task_weeks.deleted_at is null
   and (task_weeks.outcome is null or task_weeks.outcome = 'done');
 
--- Puts a recurring task that's still in a week's bank on a day: the planner's write, and a
--- new fixed-day item's task due today. It changes nothing for a row placed by hand, one
--- already on a day or settled, or a day before `first_day`: after a week's first placement,
--- the planner passes tomorrow, so today and earlier days only change because of something
--- the person did.
+-- Puts a recurring task that's still in a week's bank on a day: the planner's write. It
+-- changes nothing for a row placed by hand, one already on a day or settled, or a day before
+-- `first_day`: the planner passes today, and only for work the person just asked for (a new
+-- or raised goal, a new or changed item, one brought back), so earlier days never change.
 -- name: PlaceGeneratedTask :execrows
 update task_weeks set planned_day = sqlc.arg(day)::date
 where task_id = sqlc.arg(task_id) and user_id = sqlc.arg(user_id)

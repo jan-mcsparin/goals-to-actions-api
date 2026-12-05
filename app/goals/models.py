@@ -91,6 +91,27 @@ class Goal(ApiModel):
         )
 
 
+class SavedGoal(Goal):
+    """The goal as adding it or changing its target returns it."""
+
+    sessions_this_week: int | None = Field(
+        description="The goal's sessions in the week its target applies to first (this week, "
+        "or next week once it's open), after the save: one a day, so fewer than the target "
+        "when only part of the week is left. Empty without a target."
+    )
+
+    @classmethod
+    def saved(
+        cls,
+        row: rows.Goal,
+        target: rows.WeeklyTarget | None,
+        today: date,
+        sessions_this_week: int | None,
+    ) -> SavedGoal:
+        goal = Goal.from_row(row, target, today)
+        return cls(**goal.model_dump(), sessions_this_week=sessions_this_week)
+
+
 class Progress(ApiModel):
     """ "2 of 6": the goal's milestones plus one for the goal. A reached goal counts complete:
     milestones never checked in were passed on the way."""

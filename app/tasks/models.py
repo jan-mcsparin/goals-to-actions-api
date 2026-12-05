@@ -387,7 +387,8 @@ class Placing(ApiModel):
 
 class ToBank(ApiModel):
     week: date = Field(
-        description="The week the change was made in. Refused once the task has left it."
+        description="The week the change was made in. Refused once the task has left it. Not "
+        "checked for a waiting task: the phone sends the current week."
     )
 
 

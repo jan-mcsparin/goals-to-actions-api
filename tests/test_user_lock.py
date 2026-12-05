@@ -100,7 +100,7 @@ WRITES: dict[str, Callable[[Connection], object]] = {
         date(2026, 11, 16),
     ),
     "move task to bank": lambda tx: task_rules.move_to_bank(
-        tx, FIXED_USER_ID, uuid4(), ToBank(week=date(2026, 11, 16))
+        tx, FIXED_USER_ID, uuid4(), ToBank(week=date(2026, 11, 16)), date(2026, 11, 16)
     ),
     "swap tasks": lambda tx: task_rules.swap(
         tx,

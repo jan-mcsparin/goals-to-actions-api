@@ -576,3 +576,39 @@ def test_a_set_aside_goal_session_cannot_be_placed(tasks_client: TestClient) -> 
     assert tasks_client.post(f"/api/goals/{goal['id']}/pause").is_success
 
     assert place(tasks_client, session["id"], last_day_this_week()).status_code == 409
+
+
+# A step's places: the bank and Later (spec `task-edit` 3)
+
+
+def test_a_waiting_step_goes_to_this_weeks_bank(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    step = waiting_step(tasks_client)
+
+    response = to_bank(tasks_client, step["id"])
+    again = to_bank(tasks_client, step["id"])
+
+    assert response.status_code == 200, response.text
+    assert response.json()["week"] == this_week().isoformat()
+    assert again.json() == response.json()
+    assert rows(connection, step["id"]) == [(this_week(), None, False, None)]
+
+
+def test_a_waiting_step_under_a_paused_goal_goes_to_the_bank_set_aside(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    goal = one_off(tasks_client)
+    step = waiting_step(tasks_client, goal["id"])
+    assert tasks_client.post(f"/api/goals/{goal['id']}/pause").is_success
+
+    assert to_bank(tasks_client, step["id"]).status_code == 200
+
+    assert rows(connection, step["id"]) == [(this_week(), None, False, "set_aside")]
+
+
+def test_a_done_step_cant_go_to_the_bank(tasks_client: TestClient) -> None:
+    step = waiting_step(tasks_client)
+    check_off(tasks_client, step["id"])
+
+    assert to_bank(tasks_client, step["id"]).status_code == 409

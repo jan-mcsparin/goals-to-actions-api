@@ -377,12 +377,34 @@ def move_to_week(
     )
 
 
-def move_to_bank(connection: Connection, user_id: UUID, task_id: UUID, to_bank: ToBank) -> None:
-    """Clears the task's day. Nothing else changes."""
-    lock_user(connection, user_id)
+def move_to_bank(
+    connection: Connection, user_id: UUID, task_id: UUID, to_bank: ToBank, today: date
+) -> None:
+    """Clears the task's day. Nothing else changes. A waiting task, with no row in play (a
+    one-off goal's step), gets one in the current week's bank (spec `task-edit` 3)."""
+    owner = lock_user(connection, user_id)
+    rows = list(task_weeks.Querier(connection).list_task_weeks(task_id=task_id, user_id=user_id))
+    if in_play(rows) is None:
+        weeks = open_weeks(today, owner.planned_through_week, owner.closed_through_week)
+        bank_waiting(connection, user_id, task_id, rows, weeks.current)
+        return
     row = row_in_week(connection, user_id, task_id, to_bank.week)
     keep_on_its_day(connection, user_id, task_id, row, None)
     to_the_bank(connection, user_id, row)
+
+
+def bank_waiting(
+    connection: Connection, user_id: UUID, task_id: UUID, rows: list[TaskWeek], week: date
+) -> None:
+    """An open task added by hand with no row in play goes in the week's bank, set aside under
+    a goal that isn't active, as `place_waiting` puts one on a day."""
+    task = get(connection, user_id, task_id)
+    if task.state != "open" or task.origin != "by_hand":
+        raise NotAllowed("The task isn't in play.")
+    if any(row.week == week for row in rows):
+        raise NotAllowed("The task already has a row in that week.")
+    active = work_is_active(connection, user_id, task)
+    add_row(connection, user_id, task_id, week, outcome=None if active else "set_aside")
 
 
 def to_the_bank(connection: Connection, user_id: UUID, row: Row) -> None:

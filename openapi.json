@@ -2389,7 +2389,7 @@
       "ToBank": {
         "properties": {
           "week": {
-            "description": "The week the change was made in. Refused once the task has left it.",
+            "description": "The week the change was made in. Refused once the task has left it. Not checked for a waiting task: the phone sends the current week.",
             "format": "date",
             "title": "Week",
             "type": "string"
@@ -6177,7 +6177,7 @@
     },
     "/api/tasks/{task_id}/bank": {
       "post": {
-        "description": "Back to the bank: the day is cleared, and nothing else changes.",
+        "description": "Back to the bank: the day is cleared, and nothing else changes. A waiting task (a\none-off goal's step with no week) goes in the current week's bank.",
         "operationId": "moveTaskToBank",
         "parameters": [
           {
@@ -6187,6 +6187,15 @@
             "schema": {
               "format": "uuid",
               "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-time-zone",
+            "required": true,
+            "schema": {
+              "title": "X-Time-Zone",
               "type": "string"
             }
           }

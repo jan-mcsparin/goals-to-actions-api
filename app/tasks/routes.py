@@ -122,11 +122,12 @@ def place_task(
 
 @router.post("/tasks/{task_id}/bank", responses=NOT_FOUND | NOT_ALLOWED)
 def move_task_to_bank(
-    task_id: UUID, body: ToBank, database: CurrentDatabase, user_id: CurrentUserId
+    task_id: UUID, body: ToBank, database: CurrentDatabase, user_id: CurrentUserId, today: Today
 ) -> Task:
-    """Back to the bank: the day is cleared, and nothing else changes."""
+    """Back to the bank: the day is cleared, and nothing else changes. A waiting task (a
+    one-off goal's step with no week) goes in the current week's bank."""
     with database.transaction(user_id, "move task to bank") as connection:
-        rules.move_to_bank(connection, user_id, task_id, body)
+        rules.move_to_bank(connection, user_id, task_id, body, today)
         return task_view(connection, user_id, task_id)
 
 

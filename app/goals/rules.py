@@ -48,7 +48,7 @@ def create(
         return (
             existing,
             latest_target(connection, user_id, goal_id),
-            sessions_in(connection, user_id, goal_id, week),
+            sessions_in(connection, user_id, existing, week),
         )
     if new.aspiration_id is not None:
         check_aspiration(connection, user_id, new.aspiration_id)
@@ -74,7 +74,7 @@ def create(
     if new.weekly_target is not None:
         target = set_target(connection, user_id, goal_id, new.weekly_target, week)
         fill_goal(connection, user_id, goal_id, weeks_of(owner, today), today)
-    return created, target, sessions_in(connection, user_id, goal_id, week)
+    return created, target, sessions_in(connection, user_id, created, week)
 
 
 def update(
@@ -127,7 +127,7 @@ def set_weekly_target(
     if goal.status == "active":
         trim_goal(connection, user_id, goal_id, week, set_up.sessions)
         fill_goal(connection, user_id, goal_id, weeks_of(owner, today), today)
-    return goal, set_up, sessions_in(connection, user_id, goal_id, week)
+    return goal, set_up, sessions_in(connection, user_id, goal, week)
 
 
 @dataclass(frozen=True)
@@ -209,18 +209,21 @@ def check_aspiration(connection: Connection, user_id: UUID, aspiration_id: UUID)
         raise NotAllowed("A goal can't be put under a retired aspiration.")
 
 
-def sessions_in(connection: Connection, user_id: UUID, goal_id: UUID, week: date) -> int | None:
-    """The goal's open and done sessions in `week`, or `None` without a target there. A
-    session set aside (the goal paused) doesn't count."""
+def sessions_in(connection: Connection, user_id: UUID, goal: models.Goal, week: date) -> int | None:
+    """The sessions the goal made in `week`, so how many fit; `None` without a target there,
+    or when the goal isn't active (a paused goal's are set aside). A session removed still
+    counts: it fit, and its slot isn't filled again."""
+    if goal.status != "active":
+        return None
     target = weekly_targets.Querier(connection).goal_weekly_target_for(
-        goal_id=goal_id, user_id=user_id, effective_from=week
+        goal_id=goal.id, user_id=user_id, effective_from=week
     )
     if target is None:
         return None
     found = turnover.Querier(connection).list_goal_sessions_in_week(
-        goal_id=goal_id, user_id=user_id, week=week
+        goal_id=goal.id, user_id=user_id, week=week
     )
-    return sum(1 for row in found if row.outcome in (None, "done"))
+    return sum(1 for row in found if row.outcome != "set_aside")
 
 
 def latest_target(

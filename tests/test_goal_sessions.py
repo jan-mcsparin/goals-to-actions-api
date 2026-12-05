@@ -13,7 +13,7 @@ from tests.conftest import FixedClock
 from tests.test_check_off import check_off
 from tests.test_goals import ZONE, create_goal, lifting, save_goal
 from tests.test_milestones import page
-from tests.test_task_moves import place, to_bank
+from tests.test_task_moves import drop, place, to_bank
 
 WEEK = date(2026, 11, 16)
 NEXT_WEEK = date(2026, 11, 23)
@@ -267,3 +267,28 @@ def test_the_goal_page_has_no_count_before_its_target_starts(
     goal = create_goal(tasks_client, lifting())
 
     assert page(tasks_client, goal["id"])["sessionsThisWeek"] is None
+
+
+def test_a_removed_session_still_counts_as_one_that_fit(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+    removed, *_ = sessions(tasks_client, WEEK)
+    assert drop(tasks_client, removed["id"]).status_code == 200
+
+    assert page(tasks_client, goal["id"])["sessionsThisWeek"] == 3
+    response = tasks_client.put(
+        f"/api/goals/{goal['id']}/weekly-target",
+        json={"kind": "count", "sessions": 4, "unit": "lifting sessions"},
+    )
+    assert response.json()["sessionsThisWeek"] == 4
+
+
+def test_a_paused_goal_has_no_count(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+    assert tasks_client.post(f"/api/goals/{goal['id']}/pause").status_code == 200
+
+    assert page(tasks_client, goal["id"])["sessionsThisWeek"] is None
+    response = tasks_client.put(
+        f"/api/goals/{goal['id']}/weekly-target",
+        json={"kind": "count", "sessions": 4, "unit": "lifting sessions"},
+    )
+    assert response.json()["sessionsThisWeek"] is None

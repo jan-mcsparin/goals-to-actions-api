@@ -109,6 +109,7 @@ WRITES: dict[str, Callable[[Connection], object]] = {
         Swap(week=date(2026, 11, 16), bank_task_id=uuid4(), day=date(2026, 11, 16)),
         date(2026, 11, 16),
     ),
+    "send task later": lambda tx: task_rules.later(tx, FIXED_USER_ID, uuid4()),
     "drop task": lambda tx: task_rules.drop(tx, FIXED_USER_ID, uuid4()),
     "delete task": lambda tx: task_rules.delete(tx, FIXED_USER_ID, uuid4()),
     "answer still matters": lambda tx: task_rules.answer_still_matters(

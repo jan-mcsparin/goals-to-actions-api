@@ -66,8 +66,13 @@ def update(client: TestClient, task_id: str, week: str, other_id: str) -> Any:
     return client.patch(f"/api/tasks/{task_id}", json=body)
 
 
+def send_later(client: TestClient, task_id: str, week: str, other_id: str) -> Any:
+    return client.post(f"/api/tasks/{task_id}/later")
+
+
 TASK_WRITES: dict[str, Send] = {
     "updateTask": update,
+    "sendTaskLater": send_later,
     "checkOffTask": check_off,
     "uncheckTask": uncheck,
     "placeTask": place,
@@ -78,7 +83,7 @@ TASK_WRITES: dict[str, Send] = {
 PLAN_EDITS = {
     name: send
     for name, send in TASK_WRITES.items()
-    if name not in {"updateTask", "checkOffTask", "uncheckTask"}
+    if name not in {"updateTask", "sendTaskLater", "checkOffTask", "uncheckTask"}
 }
 
 

@@ -496,6 +496,30 @@ def check_swap_across(connection: Connection, user_id: UUID, swap: Swap, weeks: 
         raise NotAllowed("The task already has a row in that week.")
 
 
+def later(connection: Connection, user_id: UUID, task_id: UUID) -> None:
+    """A one-off goal's step leaves its week and waits on the goal again: its row in play is
+    deleted, so the week never had it. Other tasks are always in some week, or done. Sent
+    again, it changes nothing."""
+    lock_user(connection, user_id)
+    task = get(connection, user_id, task_id)
+    if task.state != "open":
+        raise NotAllowed(f"A {task.state} step can't wait.")
+    if not is_step(connection, user_id, task):
+        raise NotAllowed("Only a one-off goal's step can wait with no week.")
+    rows = list(task_weeks.Querier(connection).list_task_weeks(task_id=task_id, user_id=user_id))
+    row = in_play(rows)
+    if row is not None:
+        task_weeks.Querier(connection).delete_task_week(id=row.id, user_id=user_id)
+
+
+def is_step(connection: Connection, user_id: UUID, task: models.Task) -> bool:
+    """A task added by hand under a one-off goal."""
+    if task.origin != "by_hand" or task.goal_id is None:
+        return False
+    goal = goals.Querier(connection).get_goal(id=task.goal_id, user_id=user_id)
+    return goal is not None and goal.type == "one_off"
+
+
 def drop(connection: Connection, user_id: UUID, task_id: UUID) -> None:
     """ "I decided not to do this." The task stays in history, and its row in play closes.
     Sent again, it changes nothing more."""

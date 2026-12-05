@@ -144,6 +144,15 @@ def swap_tasks(
         )
 
 
+@router.post("/tasks/{task_id}/later", responses=NOT_FOUND | NOT_ALLOWED)
+def send_task_later(task_id: UUID, database: CurrentDatabase, user_id: CurrentUserId) -> Task:
+    """A one-off goal's step leaves its week, from a day or the bank, and waits on the goal
+    again. Only a step that isn't done. Safe to queue."""
+    with database.transaction(user_id, "send task later") as connection:
+        rules.later(connection, user_id, task_id)
+        return task_view(connection, user_id, task_id)
+
+
 @router.post("/tasks/{task_id}/drop", responses=NOT_FOUND | NOT_ALLOWED)
 def drop_task(task_id: UUID, database: CurrentDatabase, user_id: CurrentUserId) -> Task:
     """ "I decided not to do this": the answer No to "Still matter?". Not a delete."""

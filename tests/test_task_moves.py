@@ -612,3 +612,64 @@ def test_a_done_step_cant_go_to_the_bank(tasks_client: TestClient) -> None:
     check_off(tasks_client, step["id"])
 
     assert to_bank(tasks_client, step["id"]).status_code == 409
+
+
+def live_rows(connection: Connection, task_id: str) -> list[Any]:
+    return list(
+        connection.execute(
+            text("select week from task_weeks where task_id = :id and deleted_at is null"),
+            {"id": task_id},
+        )
+    )
+
+
+def later(client: TestClient, task_id: str) -> Any:
+    return client.post(f"/api/tasks/{task_id}/later")
+
+
+@pytest.mark.parametrize("where", ["day", "bank"])
+def test_a_step_sent_later_waits_again(
+    tasks_client: TestClient, connection: Connection, where: str
+) -> None:
+    step = waiting_step(tasks_client)
+    if where == "day":
+        place(tasks_client, step["id"], last_day_this_week())
+    else:
+        to_bank(tasks_client, step["id"])
+
+    response = later(tasks_client, step["id"])
+    again = later(tasks_client, step["id"])
+
+    assert response.status_code == 200, response.text
+    assert response.json() == step
+    assert again.json() == step
+    assert live_rows(connection, step["id"]) == []
+    assert row_actions(connection, step["id"])[-1] == "send task later"
+
+
+def test_a_task_that_isnt_a_step_cant_be_sent_later(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+    for task in (add_task(tasks_client), add_task(tasks_client, goalId=goal["id"])):
+        assert later(tasks_client, task["id"]).status_code == 409
+
+
+def test_a_done_or_dropped_step_cant_be_sent_later(tasks_client: TestClient) -> None:
+    done, dropped = waiting_step(tasks_client), waiting_step(tasks_client)
+    check_off(tasks_client, done["id"])
+    drop(tasks_client, dropped["id"])
+
+    assert later(tasks_client, done["id"]).status_code == 409
+    assert later(tasks_client, dropped["id"]).status_code == 409
+
+
+def test_a_step_sent_later_can_come_back_to_the_same_week(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    step = waiting_step(tasks_client)
+    to_bank(tasks_client, step["id"])
+    later(tasks_client, step["id"])
+
+    assert place(tasks_client, step["id"], last_day_this_week()).status_code == 200
+    assert later(tasks_client, step["id"]).status_code == 200
+    assert to_bank(tasks_client, step["id"]).status_code == 200
+    assert live_rows(connection, step["id"]) == [(this_week(),)]

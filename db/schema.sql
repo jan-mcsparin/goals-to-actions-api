@@ -663,14 +663,6 @@ ALTER TABLE ONLY public.sign_in_codes
 
 
 --
--- Name: task_weeks task_weeks_one_per_week; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.task_weeks
-    ADD CONSTRAINT task_weeks_one_per_week UNIQUE (task_id, week);
-
-
---
 -- Name: task_weeks task_weeks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -761,6 +753,13 @@ CREATE INDEX sign_in_challenges_expires_at ON public.sign_in_challenges USING bt
 --
 
 CREATE UNIQUE INDEX task_weeks_one_in_play ON public.task_weeks USING btree (task_id) WHERE ((outcome IS NULL) AND (deleted_at IS NULL));
+
+
+--
+-- Name: task_weeks_one_per_week; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX task_weeks_one_per_week ON public.task_weeks USING btree (task_id, week) WHERE (deleted_at IS NULL);
 
 
 --
@@ -1218,4 +1217,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261121000200'),
     ('20261121000300'),
     ('20261201000000'),
-    ('20261201000100');
+    ('20261201000100'),
+    ('20261205000000');

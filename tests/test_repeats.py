@@ -322,6 +322,23 @@ def swap_tasks(given: Given) -> Request:
     return "POST", f"/api/tasks/{on_today(given.client)}/swap", body
 
 
+def send_task_later(given: Given) -> Request:
+    goal_id = create_goal(
+        given.client, {"type": "oneOff", "label": "Move house", "measurableLine": "Keys"}
+    )["id"]
+    step = ok(given.client.put(f"/api/tasks/{uuid4()}", json={"title": "Pack", "goalId": goal_id}))
+    ok(given.client.post(f"/api/tasks/{step['id']}/bank", json={"week": this_week().isoformat()}))
+    return "POST", f"/api/tasks/{step['id']}/later", None
+
+
+def bank_waiting_step(given: Given) -> Request:
+    goal_id = create_goal(
+        given.client, {"type": "oneOff", "label": "Move house", "measurableLine": "Keys"}
+    )["id"]
+    step = ok(given.client.put(f"/api/tasks/{uuid4()}", json={"title": "Pack", "goalId": goal_id}))
+    return "POST", f"/api/tasks/{step['id']}/bank", {"week": this_week().isoformat()}
+
+
 def drop_task(given: Given) -> Request:
     return "POST", f"/api/tasks/{task(given.client)}/drop", None
 
@@ -395,6 +412,7 @@ CASES: dict[str, Arrange] = {
     "placeTask": place_task,
     "moveTaskToBank": move_task_to_bank,
     "swapTasks": swap_tasks,
+    "sendTaskLater": send_task_later,
     "dropTask": drop_task,
     "answerStillMatters": answer_still_matters,
     "deleteTask": delete_task,
@@ -407,6 +425,7 @@ CASES: dict[str, Arrange] = {
 # More than one case for a write, where a second path through it needs its own check.
 MORE_CASES: dict[str, Arrange] = {
     "placeTask, a waiting step": place_waiting_step,
+    "moveTaskToBank, a waiting step": bank_waiting_step,
 }
 
 

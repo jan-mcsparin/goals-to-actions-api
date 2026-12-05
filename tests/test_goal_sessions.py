@@ -245,3 +245,39 @@ def test_a_done_session_still_counts(tasks_client: TestClient) -> None:
     )
 
     assert response.json()["sessionsThisWeek"] == 3
+
+
+def titles(client: TestClient, week: date) -> list[str]:
+    return [task["title"] for task in sessions(client, week)]
+
+
+RUNNING = {"kind": "amount", "sessions": 2, "amount": 25, "unit": "miles"}
+
+
+def test_a_count_goals_sessions_are_named_after_its_unit(tasks_client: TestClient) -> None:
+    create_goal(tasks_client, lifting())
+
+    assert titles(tasks_client, WEEK) == ["Lifting session"] * 3
+
+
+def test_an_amount_goals_sessions_are_named_after_the_goal(tasks_client: TestClient) -> None:
+    create_goal(tasks_client, lifting(label="Run: 10k", weeklyTarget=RUNNING))
+
+    assert titles(tasks_client, WEEK) == ["Run: 10k"] * 2
+
+
+def test_a_week_opened_on_sunday_evening_names_its_sessions_after_the_unit(
+    tasks_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    create_goal(tasks_client, lifting())
+    fixed_clock.instant = SUNDAY_EVENING
+
+    assert titles(tasks_client, NEXT_WEEK) == ["Lifting session"] * 3
+
+
+def test_a_raised_targets_new_session_is_named_after_the_unit(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+
+    set_target(tasks_client, goal["id"], 4)
+
+    assert titles(tasks_client, WEEK) == ["Lifting session"] * 4

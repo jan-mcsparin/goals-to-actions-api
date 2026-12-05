@@ -39,6 +39,11 @@ def days(connection: Connection, week: date) -> dict[str, list[date | None]]:
     return found
 
 
+def count_of(unit: str) -> dict[str, Any]:
+    """A 3-a-week target whose sessions are named after `unit`, so each goal's can be told apart."""
+    return {"kind": "count", "sessions": 3, "unit": unit}
+
+
 def nov(day: int) -> date:
     return date(2026, 11, day)
 
@@ -98,7 +103,7 @@ def test_sunday_evening_places_next_weeks_recurring_work(work: Connection) -> No
     assert days(work, NEXT_WEEK) == {
         "Take out the trash": [nov(24)],
         "Stretch": [nov(23), nov(26)],
-        "Be strong": [nov(25), nov(27), nov(29)],
+        "Lifting session": [nov(25), nov(27), nov(29)],
     }
 
 
@@ -126,7 +131,7 @@ def test_opening_a_week_keeps_a_pinned_task_on_its_day_and_counts_it(work: Conne
         "Dentist": [nov(23)],
         "Take out the trash": [nov(24)],
         "Stretch": [nov(25), nov(28)],
-        "Be strong": [nov(25), nov(27), nov(29)],
+        "Lifting session": [nov(25), nov(27), nov(29)],
     }
     placed_by_hand = work.execute(
         text("select placed_by_hand from task_weeks where week = :week and planned_day = :day"),
@@ -142,7 +147,7 @@ def test_a_first_request_on_wednesday_places_from_wednesday(work: Connection) ->
         # Tuesday has passed, so the trash goes on the first day it may use.
         "Take out the trash": [nov(18)],
         "Stretch": [nov(19), nov(21)],
-        "Be strong": [nov(20), nov(21), nov(22)],
+        "Lifting session": [nov(20), nov(21), nov(22)],
     }
 
 
@@ -154,7 +159,9 @@ def test_work_under_an_aspiration_comes_before_goals_without_one(
         f"/api/aspirations/{aspiration}", json={"name": "Health", "why": "To keep going"}
     )
     assert response.status_code == 200, response.text
-    create_goal(planner_client, lifting(label="Run", aspirationId=aspiration))
+    create_goal(
+        planner_client, lifting(label="Run", weeklyTarget=count_of("runs"), aspirationId=aspiration)
+    )
     work.execute(text("update goals set start_date = '2026-11-01'"))
     work.execute(text("delete from task_weeks"))
     work.execute(text("delete from tasks"))
@@ -164,7 +171,7 @@ def test_work_under_an_aspiration_comes_before_goals_without_one(
 
     placed = days(work, NEXT_WEEK)
     assert placed["Run"] == [nov(25), nov(27), nov(29)]
-    assert placed["Be strong"] == [nov(24), nov(26), nov(28)]
+    assert placed["Lifting session"] == [nov(24), nov(26), nov(28)]
 
 
 def test_carry_overs_and_tasks_now_due_stay_in_the_bank(work: Connection) -> None:
@@ -177,7 +184,7 @@ def test_carry_overs_and_tasks_now_due_stay_in_the_bank(work: Connection) -> Non
     placed = days(work, NEXT_WEEK)
     assert placed["Call the bank"] == [None]
     assert placed["Renew passport"] == [None]
-    assert all(day is not None for day in placed["Be strong"])
+    assert all(day is not None for day in placed["Lifting session"])
 
 
 def test_opening_twice_places_nothing_more(work: Connection) -> None:
@@ -284,7 +291,7 @@ def goal_id(connection: Connection) -> str:
 
 
 def test_a_goal_made_midweek_is_placed_from_today(opened: TestClient) -> None:
-    create_goal(opened, lifting(label="Run"))
+    create_goal(opened, lifting(label="Run", weeklyTarget=count_of("runs")))
 
     # Five days left, three sessions one apart, from the lightest start.
     assert by_title(opened, "Run") == ["2026-11-18", "2026-11-19", "2026-11-20"]
@@ -308,7 +315,7 @@ def test_a_goal_made_late_in_the_week_gets_one_session_a_day_and_no_more(
     fixed_clock.instant = at(nov(day), 15)
     planner_client.get(f"/api/weeks/{WEEK}")
 
-    create_goal(planner_client, lifting(label="Run"))
+    create_goal(planner_client, lifting(label="Run", weeklyTarget=count_of("runs")))
 
     assert by_title(planner_client, "Run") == placed
 
@@ -319,8 +326,8 @@ def test_two_goals_made_on_saturday_do_not_stack(
     fixed_clock.instant = at(nov(21), 9)
     planner_client.get(f"/api/weeks/{WEEK}")
 
-    create_goal(planner_client, lifting(label="Run"))
-    create_goal(planner_client, lifting(label="Swim"))
+    create_goal(planner_client, lifting(label="Run", weeklyTarget=count_of("runs")))
+    create_goal(planner_client, lifting(label="Swim", weeklyTarget=count_of("swims")))
 
     assert by_title(planner_client, "Run") == ["2026-11-21", "2026-11-22"]
     assert by_title(planner_client, "Swim") == ["2026-11-21", "2026-11-22"]
@@ -328,7 +335,7 @@ def test_two_goals_made_on_saturday_do_not_stack(
 
 def test_a_second_session_put_on_a_day_by_hand_stays(opened: TestClient) -> None:
     sessions = sorted(
-        (t for t in week_tasks(opened).values() if t["title"] == "Be strong"),
+        (t for t in week_tasks(opened).values() if t["title"] == "Lifting session"),
         key=lambda t: t["plannedDay"],
     )
     response = opened.post(
@@ -337,7 +344,7 @@ def test_a_second_session_put_on_a_day_by_hand_stays(opened: TestClient) -> None
     )
     assert response.status_code == 200, response.text
 
-    assert by_title(opened, "Be strong") == ["2026-11-21", "2026-11-21", "2026-11-22"]
+    assert by_title(opened, "Lifting session") == ["2026-11-21", "2026-11-21", "2026-11-22"]
 
 
 def test_a_raised_target_goes_on_the_lightest_day_without_a_session(
@@ -345,7 +352,12 @@ def test_a_raised_target_goes_on_the_lightest_day_without_a_session(
 ) -> None:
     set_target(opened, goal_id(work), 4)
 
-    assert by_title(opened, "Be strong") == ["2026-11-18", "2026-11-20", "2026-11-21", "2026-11-22"]
+    assert by_title(opened, "Lifting session") == [
+        "2026-11-18",
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-22",
+    ]
 
 
 def test_a_task_added_by_hand_under_the_goal_does_not_take_a_sessions_day(
@@ -370,7 +382,12 @@ def test_a_task_added_by_hand_under_the_goal_does_not_take_a_sessions_day(
 
     set_target(opened, goal_id(work), 4)
 
-    assert by_title(opened, "Be strong") == ["2026-11-18", "2026-11-20", "2026-11-21", "2026-11-22"]
+    assert by_title(opened, "Lifting session") == [
+        "2026-11-18",
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-22",
+    ]
 
 
 def test_a_target_raised_on_saturday_adds_nothing_with_both_days_taken(
@@ -380,7 +397,7 @@ def test_a_target_raised_on_saturday_adds_nothing_with_both_days_taken(
 
     set_target(opened, goal_id(work), 5)
 
-    assert by_title(opened, "Be strong") == ["2026-11-20", "2026-11-21", "2026-11-22"]
+    assert by_title(opened, "Lifting session") == ["2026-11-20", "2026-11-21", "2026-11-22"]
 
 
 def test_a_new_flexible_item_spreads_from_today(opened: TestClient) -> None:
@@ -426,17 +443,17 @@ def test_an_item_turned_off_and_on_gets_its_tasks_back_from_today_and_nothing_ne
 def test_a_goal_brought_back_gets_its_sessions_from_today_and_nothing_new(
     opened: TestClient, work: Connection, away: str, back: str
 ) -> None:
-    others = {i: t for i, t in week_tasks(opened).items() if t["title"] != "Be strong"}
-    sessions = {i for i, t in week_tasks(opened).items() if t["title"] == "Be strong"}
+    others = {i: t for i, t in week_tasks(opened).items() if t["title"] != "Lifting session"}
+    sessions = {i for i, t in week_tasks(opened).items() if t["title"] == "Lifting session"}
 
     for action in (away, back):
         response = opened.post(f"/api/goals/{goal_id(work)}/{action}")
         assert response.status_code == 200, response.text
 
     after = week_tasks(opened)
-    assert {i: t for i, t in after.items() if t["title"] != "Be strong"} == others
-    assert {i for i, t in after.items() if t["title"] == "Be strong"} == sessions
-    days_back = by_title(opened, "Be strong")
+    assert {i: t for i, t in after.items() if t["title"] != "Lifting session"} == others
+    assert {i for i, t in after.items() if t["title"] == "Lifting session"} == sessions
+    days_back = by_title(opened, "Lifting session")
     assert len(set(days_back)) == 3
     assert all(day is not None and day != "bank" and day >= "2026-11-18" for day in days_back)
 
@@ -476,7 +493,7 @@ def test_a_goal_resumed_on_the_weeks_last_day_gets_one_session_on_it(
         response = opened.post(f"/api/goals/{goal_id(work)}/{action}")
         assert response.status_code == 200, response.text
 
-    assert by_title(opened, "Be strong") == ["2026-11-22", "bank", "bank"]
+    assert by_title(opened, "Lifting session") == ["2026-11-22", "bank", "bank"]
 
 
 def test_a_check_off_made_early_leaves_every_other_row_as_it_was(opened: TestClient) -> None:

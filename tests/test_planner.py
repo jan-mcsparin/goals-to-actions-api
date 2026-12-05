@@ -348,6 +348,31 @@ def test_a_raised_target_goes_on_the_lightest_day_without_a_session(
     assert by_title(opened, "Be strong") == ["2026-11-18", "2026-11-20", "2026-11-21", "2026-11-22"]
 
 
+def test_a_task_added_by_hand_under_the_goal_does_not_take_a_sessions_day(
+    opened: TestClient, work: Connection
+) -> None:
+    for title, day in (("Buy a belt", nov(18)), ("Book a coach", nov(19))):
+        task_id = uuid4()
+        work.execute(
+            text(
+                "insert into tasks (id, user_id, title, origin, goal_id)"
+                " values (:id, :user_id, :title, 'by_hand', :goal_id)"
+            ),
+            {"id": task_id, "user_id": FIXED_USER_ID, "title": title, "goal_id": goal_id(work)},
+        )
+        work.execute(
+            text(
+                "insert into task_weeks (id, user_id, task_id, week, planned_day, placed_by_hand)"
+                " values (gen_random_uuid(), :user_id, :task_id, :week, :day, true)"
+            ),
+            {"user_id": FIXED_USER_ID, "task_id": task_id, "week": WEEK, "day": day},
+        )
+
+    set_target(opened, goal_id(work), 4)
+
+    assert by_title(opened, "Be strong") == ["2026-11-18", "2026-11-20", "2026-11-21", "2026-11-22"]
+
+
 def test_a_target_raised_on_saturday_adds_nothing_with_both_days_taken(
     opened: TestClient, work: Connection, fixed_clock: FixedClock
 ) -> None:

@@ -20,9 +20,10 @@ class Group:
     """The new tasks of one goal or item, to place together.
 
     `fixed_day` is a weekly or monthly item's day. `starts_on` is the goal's or item's start,
-    which nothing goes before. `earlier_days` are where the group's other tasks this week
-    already are (`None` for one in the bank): a group that has some takes the lightest day
-    without one, rather than being spread."""
+    which nothing goes before. `earlier_days` are where the group's other sessions or recurring
+    tasks this week already are (`None` for one in the bank; a task added by hand under the
+    goal doesn't count): a group that has some takes the lightest day without one, rather
+    than being spread."""
 
     task_ids: tuple[UUID, ...]
     fixed_day: date | None = None
@@ -142,7 +143,9 @@ def groups_of(
             fixed_day=fixed_day(rows[0].item_kind, rows[0].weekday, rows[0].day_of_month, week),
             starts_on=rows[0].starts_on,
             earlier_days=tuple(
-                row.planned_day for row in others if (row.goal_id or row.recurring_item_id) == owner
+                row.planned_day
+                for row in others
+                if row.origin != "by_hand" and (row.goal_id or row.recurring_item_id) == owner
             ),
         )
         for owner, rows in ordered

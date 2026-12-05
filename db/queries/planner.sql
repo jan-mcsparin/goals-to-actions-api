@@ -26,7 +26,8 @@ order by task_weeks.week, tasks.number, tasks.id;
 -- A week's tasks that are open or done, and where each is: on a day, or in the bank. What
 -- the planner counts as a day's load, and the full-day mark.
 -- name: ListWeekPlaces :many
-select task_weeks.task_id, tasks.goal_id, tasks.recurring_item_id, task_weeks.planned_day
+select task_weeks.task_id, tasks.goal_id, tasks.recurring_item_id, tasks.origin,
+  task_weeks.planned_day
 from task_weeks
 join tasks on tasks.id = task_weeks.task_id and tasks.deleted_at is null
 where task_weeks.user_id = $1 and task_weeks.week = $2 and task_weeks.deleted_at is null

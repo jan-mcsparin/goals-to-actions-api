@@ -50,7 +50,8 @@ class ListPlacementContextRow(pydantic.BaseModel):
 
 
 LIST_WEEK_PLACES = """-- name: list_week_places \\:many
-select task_weeks.task_id, tasks.goal_id, tasks.recurring_item_id, task_weeks.planned_day
+select task_weeks.task_id, tasks.goal_id, tasks.recurring_item_id, tasks.origin,
+  task_weeks.planned_day
 from task_weeks
 join tasks on tasks.id = task_weeks.task_id and tasks.deleted_at is null
 where task_weeks.user_id = :p1 and task_weeks.week = :p2 and task_weeks.deleted_at is null
@@ -62,6 +63,7 @@ class ListWeekPlacesRow(pydantic.BaseModel):
     task_id: uuid.UUID
     goal_id: Optional[uuid.UUID]
     recurring_item_id: Optional[uuid.UUID]
+    origin: str
     planned_day: Optional[datetime.date]
 
 
@@ -118,7 +120,8 @@ class Querier:
                 task_id=row[0],
                 goal_id=row[1],
                 recurring_item_id=row[2],
-                planned_day=row[3],
+                origin=row[3],
+                planned_day=row[4],
             )
 
     def move_item_task(self, *, day: datetime.date, task_id: uuid.UUID, user_id: uuid.UUID, week: datetime.date) -> int:

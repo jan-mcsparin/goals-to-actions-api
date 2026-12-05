@@ -41,7 +41,8 @@ def place(
 ) -> list[Placement]:
     """Where each group's tasks go, in the given order: each group sees the days as the
     earlier ones left them. `load` is how many tasks each day already holds. The cap is not
-    consulted. With no day left from `first_day`, a group stays in the bank."""
+    consulted. A group puts at most one task on a day (a fixed-day item aside); what doesn't
+    fit in the days left from `first_day` stays in the bank."""
     counts = {week + timedelta(days=n): load.get(week + timedelta(days=n), 0) for n in range(7)}
     placed: list[Placement] = []
     for group in groups:
@@ -49,7 +50,8 @@ def place(
         days = [day for day in counts if day >= start]
         if not days:
             continue
-        for task_id, day in zip(group.task_ids, days_for(group, days, counts), strict=True):
+        # days_for may return fewer days than tasks: the rest stay in the bank.
+        for task_id, day in zip(group.task_ids, days_for(group, days, counts), strict=False):
             counts[day] += 1
             placed.append(Placement(task_id, day))
     return placed
@@ -67,11 +69,9 @@ def days_for(group: Group, days: list[date], counts: dict[date, int]) -> list[da
 def spread(count: int, days: list[date], counts: dict[date, int]) -> list[date]:
     """`count` tasks spaced evenly over `days`, `len(days) // count` apart, from the start
     whose days hold the fewest tasks (ties to the earlier). More tasks than days: one on
-    each day, then the rest spread again."""
-    if count > len(days):
-        for day in days:
-            counts[day] += 1
-        return days + spread(count - len(days), days, counts)
+    each day."""
+    if count >= len(days):
+        return list(days)
     step = len(days) // count
     starts = range(len(days) - (count - 1) * step)
     best = min(starts, key=lambda s: (sum(counts[days[s + k * step]] for k in range(count)), s))
@@ -82,10 +82,12 @@ def beside(
     count: int, taken: set[date | None], days: list[date], counts: dict[date, int]
 ) -> list[date]:
     """Each task on the lightest day that holds none of the group's tasks (ties to the
-    earlier), or the lightest day when every day does."""
+    earlier), while such a day is left."""
     chosen: list[date] = []
     for _ in range(count):
-        free = [day for day in days if day not in taken] or days
+        free = [day for day in days if day not in taken]
+        if not free:
+            break
         day = min(free, key=lambda d: (counts[d], d))
         chosen.append(day)
         taken.add(day)

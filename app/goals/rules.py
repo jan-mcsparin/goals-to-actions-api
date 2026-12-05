@@ -17,6 +17,7 @@ from app.db import (
     recurring_items,
     task_weeks,
     tasks,
+    turnover,
     urge_ratings,
     weekly_targets,
 )
@@ -201,6 +202,24 @@ def check_aspiration(connection: Connection, user_id: UUID, aspiration_id: UUID)
         raise NotFound
     if aspiration.status != "active":
         raise NotAllowed("A goal can't be put under a retired aspiration.")
+
+
+def sessions_this_week(
+    connection: Connection, user_id: UUID, goal_id: UUID, today: date
+) -> int | None:
+    """The goal's open and done sessions in its target's week, or `None` without a target
+    there. A session set aside (the goal paused) doesn't count."""
+    owner = lock_user(connection, user_id)
+    week = target_week(today, owner.planned_through_week, owner.closed_through_week)
+    target = weekly_targets.Querier(connection).goal_weekly_target_for(
+        goal_id=goal_id, user_id=user_id, effective_from=week
+    )
+    if target is None:
+        return None
+    found = turnover.Querier(connection).list_goal_sessions_in_week(
+        goal_id=goal_id, user_id=user_id, week=week
+    )
+    return sum(1 for row in found if row.outcome in (None, "done"))
 
 
 def latest_target(

@@ -1808,6 +1808,146 @@
         "title": "Retirement",
         "type": "object"
       },
+      "SavedGoal": {
+        "description": "The goal as adding it or changing its target returns it.",
+        "properties": {
+          "aspirationId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aspirationid"
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "endedOn": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endedon"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "measurableLine": {
+            "title": "Measurableline",
+            "type": "string"
+          },
+          "sessionsThisWeek": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The goal's sessions in the week its target applies to first (this week, or next week once it's open), after the save: one a day, so fewer than the target when only part of the week is left. Empty without a target.",
+            "title": "Sessionsthisweek"
+          },
+          "slipped": {
+            "description": "Active, with its deadline before today.",
+            "title": "Slipped",
+            "type": "boolean"
+          },
+          "startDate": {
+            "format": "date",
+            "title": "Startdate",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "paused",
+              "reached",
+              "ended"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "building",
+              "quitting",
+              "oneOff"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "weeklyTarget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeeklyTarget"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest target. Its effectiveFrom is after this week when a change waits for next week. Empty for quitting and one-off goals."
+          }
+        },
+        "required": [
+          "id",
+          "aspirationId",
+          "type",
+          "label",
+          "measurableLine",
+          "baseline",
+          "status",
+          "startDate",
+          "deadline",
+          "endedOn",
+          "slipped",
+          "weeklyTarget",
+          "createdAt",
+          "sessionsThisWeek"
+        ],
+        "title": "SavedGoal",
+        "type": "object"
+      },
       "ScheduleIt": {
         "description": "Onto a day, placed by hand, as `placeTask` does.",
         "properties": {
@@ -3562,7 +3702,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Goal"
+                  "$ref": "#/components/schemas/SavedGoal"
                 }
               }
             },
@@ -4608,7 +4748,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Goal"
+                  "$ref": "#/components/schemas/SavedGoal"
                 }
               }
             },

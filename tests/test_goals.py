@@ -41,10 +41,18 @@ def no_sugar(**changes: Any) -> dict[str, Any]:
     return {"type": "quitting", "label": "No sugar", "measurableLine": "90 days clean"} | changes
 
 
-def create_goal(client: TestClient, body: dict[str, Any], goal_id: UUID | None = None) -> Any:
+def save_goal(client: TestClient, body: dict[str, Any], goal_id: UUID | None = None) -> Any:
+    """The goal as adding it returns it, with how many sessions fit this week."""
     response = client.put(f"/api/goals/{goal_id or uuid4()}", json=body)
     assert response.status_code == 200, response.text
     return response.json()
+
+
+def create_goal(client: TestClient, body: dict[str, Any], goal_id: UUID | None = None) -> Any:
+    """The goal as every read returns it."""
+    saved = save_goal(client, body, goal_id)
+    del saved["sessionsThisWeek"]
+    return saved
 
 
 def add_goal_for(connection: Connection, user_id: UUID) -> UUID:
@@ -66,7 +74,7 @@ def test_create_returns_a_building_goal_with_its_first_target(goals_client: Test
     aspiration = create_aspiration(goals_client, "Be fit")
     goal_id = uuid4()
 
-    goal = create_goal(goals_client, lifting(aspirationId=aspiration["id"], baseline="1x"), goal_id)
+    goal = save_goal(goals_client, lifting(aspirationId=aspiration["id"], baseline="1x"), goal_id)
 
     assert goal == {
         "id": str(goal_id),
@@ -88,6 +96,7 @@ def test_create_returns_a_building_goal_with_its_first_target(goals_client: Test
             "effectiveFrom": week_of(today()).isoformat(),
         },
         "createdAt": goal["createdAt"],
+        "sessionsThisWeek": 3,
     }
 
 

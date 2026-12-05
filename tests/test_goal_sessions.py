@@ -11,7 +11,7 @@ from sqlalchemy import Connection, text
 
 from tests.conftest import FixedClock
 from tests.test_check_off import check_off
-from tests.test_goals import ZONE, create_goal, lifting
+from tests.test_goals import ZONE, create_goal, lifting, save_goal
 from tests.test_task_moves import place, to_bank
 
 WEEK = date(2026, 11, 16)
@@ -175,3 +175,60 @@ def test_a_goal_paused_in_one_week_and_resumed_in_a_later_one_gets_that_weeks_se
         ),
         {"week": WEEK},
     ).all()
+
+
+# How many sessions fit (#70): the response that adds or changes a target says, so the phone
+# can say "2 of 3 fit in what's left of this week".
+
+
+def test_a_goal_made_midweek_says_all_its_sessions_fit(tasks_client: TestClient) -> None:
+    assert save_goal(tasks_client, lifting())["sessionsThisWeek"] == 3
+
+
+def test_a_goal_made_on_saturday_says_two_fit(
+    tasks_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    fixed_clock.instant = SATURDAY
+
+    assert save_goal(tasks_client, lifting())["sessionsThisWeek"] == 2
+
+
+def test_a_goal_made_on_sunday_evening_counts_next_weeks_sessions(
+    tasks_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    fixed_clock.instant = SUNDAY_EVENING
+
+    assert save_goal(tasks_client, lifting())["sessionsThisWeek"] == 3
+
+
+def test_a_goal_without_a_target_has_no_count(tasks_client: TestClient) -> None:
+    body = lifting(type="oneOff")
+    del body["weeklyTarget"]
+
+    assert save_goal(tasks_client, body)["sessionsThisWeek"] is None
+
+
+def test_a_raised_target_says_how_many_fit(
+    tasks_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    goal = create_goal(tasks_client, lifting())
+    fixed_clock.instant = SATURDAY
+
+    response = tasks_client.put(
+        f"/api/goals/{goal['id']}/weekly-target",
+        json={"kind": "count", "sessions": 5, "unit": "lifting sessions"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["sessionsThisWeek"] == 3
+
+
+def test_a_lowered_target_counts_what_is_left(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+
+    response = tasks_client.put(
+        f"/api/goals/{goal['id']}/weekly-target",
+        json={"kind": "count", "sessions": 1, "unit": "lifting sessions"},
+    )
+
+    assert response.json()["sessionsThisWeek"] == 1

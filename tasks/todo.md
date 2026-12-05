@@ -7,4 +7,4 @@
 - [x] 5. Later (`sendTaskLater`)
 - [x] 6. Steps keep a hand order (`step_position`, `reorderSteps`)
 - [x] 7. Contract and docs (API and parent repo)
-- [ ] Checkpoint: full checks by a Sonnet agent; review, then the PRs
+- [x] Checkpoint: full checks by a Sonnet agent; review, then the PRs

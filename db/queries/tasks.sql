@@ -207,6 +207,14 @@ where goal_id = $1 and user_id = $2 and deleted_at is null;
 update tasks set title = $3
 where recurring_item_id = $1 and user_id = $2 and state = 'open' and deleted_at is null;
 
+-- A goal's open sessions for a week still titled what its target named them take the new title;
+-- one renamed by hand, or done, dropped or lapsed, keeps its own.
+-- name: RenameGoalOpenSessions :exec
+update tasks set title = sqlc.arg(new_title)
+where goal_id = sqlc.arg(goal_id) and user_id = sqlc.arg(user_id) and origin = 'weekly_target'
+  and period_start = sqlc.arg(week)::date and title = sqlc.arg(old_title) and state = 'open'
+  and deleted_at is null;
+
 -- Every key an item's tasks hold, deleted ones too: keys are never used twice.
 -- name: ListItemSlots :many
 select period_start, number from tasks

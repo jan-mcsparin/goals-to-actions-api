@@ -673,3 +673,17 @@ def test_a_step_sent_later_can_come_back_to_the_same_week(
     assert later(tasks_client, step["id"]).status_code == 200
     assert to_bank(tasks_client, step["id"]).status_code == 200
     assert live_rows(connection, step["id"]) == [(this_week(),)]
+
+
+def test_a_set_aside_step_sent_later_stays_waiting_when_its_goal_resumes(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    goal = one_off(tasks_client)
+    step = waiting_step(tasks_client, goal["id"])
+    to_bank(tasks_client, step["id"])
+    assert tasks_client.post(f"/api/goals/{goal['id']}/pause").is_success
+
+    assert later(tasks_client, step["id"]).status_code == 200
+    assert tasks_client.post(f"/api/goals/{goal['id']}/resume").is_success
+
+    assert live_rows(connection, step["id"]) == []

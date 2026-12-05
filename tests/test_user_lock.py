@@ -21,7 +21,16 @@ from app.milestones.models import MilestoneEdit, MilestoneOrder, NewCheckIn, New
 from app.recurring_items import rules as item_rules
 from app.recurring_items.models import NewRecurringItem, RecurringItemEdit, WeeklySchedule
 from app.tasks import rules as task_rules
-from app.tasks.models import CheckOff, KeepIt, NewTask, Placing, StepOrder, Swap, ToBank
+from app.tasks.models import (
+    CheckOff,
+    KeepIt,
+    NewTask,
+    Placing,
+    StepOrder,
+    Swap,
+    TaskEdit,
+    ToBank,
+)
 from app.turnover.rules import catch_up
 
 NEW_GOAL = NewGoal(type="oneOff", label="Move house", measurable_line="Keys handed in")
@@ -98,6 +107,9 @@ WRITES: dict[str, Callable[[Connection], object]] = {
         uuid4(),
         Placing(week=date(2026, 11, 16), day=date(2026, 11, 16)),
         date(2026, 11, 16),
+    ),
+    "update task": lambda tx: task_rules.update(
+        tx, FIXED_USER_ID, uuid4(), TaskEdit(title="Pack", due_date=None, time_of_day=None)
     ),
     "move task to bank": lambda tx: task_rules.move_to_bank(
         tx, FIXED_USER_ID, uuid4(), ToBank(week=date(2026, 11, 16)), date(2026, 11, 16)

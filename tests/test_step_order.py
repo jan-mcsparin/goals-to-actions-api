@@ -10,7 +10,7 @@ from sqlalchemy import Connection
 
 from tests.test_aspirations import add_other_user
 from tests.test_check_off import check_off
-from tests.test_goals import ZONE
+from tests.test_goals import ZONE, create_goal, lifting
 from tests.test_tasks import add_task, one_off
 
 
@@ -83,3 +83,9 @@ def test_another_users_goal_is_not_found(steps_client: TestClient, connection: C
     add_other_user(connection)
 
     assert reorder(steps_client, str(uuid4()), []).status_code == 404
+
+
+def test_a_goal_that_isnt_one_off_has_no_step_order(steps_client: TestClient) -> None:
+    goal = create_goal(steps_client, lifting())
+
+    assert reorder(steps_client, goal["id"], []).status_code == 409

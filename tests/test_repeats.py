@@ -352,6 +352,15 @@ def bank_waiting_step(given: Given) -> Request:
     return "POST", f"/api/tasks/{step['id']}/bank", {"week": this_week().isoformat()}
 
 
+def bank_paused_step(given: Given) -> Request:
+    goal_id = create_goal(
+        given.client, {"type": "oneOff", "label": "Move house", "measurableLine": "Keys"}
+    )["id"]
+    step = ok(given.client.put(f"/api/tasks/{uuid4()}", json={"title": "Pack", "goalId": goal_id}))
+    ok(given.client.post(f"/api/goals/{goal_id}/pause"))
+    return "POST", f"/api/tasks/{step['id']}/bank", {"week": this_week().isoformat()}
+
+
 def drop_task(given: Given) -> Request:
     return "POST", f"/api/tasks/{task(given.client)}/drop", None
 
@@ -440,6 +449,7 @@ CASES: dict[str, Arrange] = {
 MORE_CASES: dict[str, Arrange] = {
     "placeTask, a waiting step": place_waiting_step,
     "moveTaskToBank, a waiting step": bank_waiting_step,
+    "moveTaskToBank, a waiting step under a paused goal": bank_paused_step,
 }
 
 

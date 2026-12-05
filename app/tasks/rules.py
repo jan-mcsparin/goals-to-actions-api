@@ -135,7 +135,9 @@ def add_row(
 
 def update(connection: Connection, user_id: UUID, task_id: UUID, edit: TaskEdit) -> None:
     """Changes what was typed. Only an open task: a rename queued while offline mustn't change
-    a task that has since been done, dropped or lapsed. Sent again, it changes nothing."""
+    a task that has since been done, dropped or lapsed. Sent again, it changes nothing. Takes
+    the lock, so a check-off arriving at once can't land between the check and the write."""
+    lock_user(connection, user_id)
     task = get(connection, user_id, task_id)
     if task.state != "open":
         raise NotAllowed(f"A {task.state} task can't be edited.")
@@ -400,10 +402,14 @@ def bank_waiting(
     connection: Connection, user_id: UUID, task_id: UUID, rows: list[TaskWeek], week: date
 ) -> None:
     """An open task added by hand with no row in play goes in the week's bank, set aside under
-    a goal that isn't active, as `place_waiting` puts one on a day."""
+    a goal that isn't active, as `place_waiting` puts one on a day. Sent again, the set-aside
+    row it made answers for it."""
     task = get(connection, user_id, task_id)
     if task.state != "open" or task.origin != "by_hand":
         raise NotAllowed("The task isn't in play.")
+    latest = rows[-1] if rows else None
+    if latest and (latest.week, latest.planned_day, latest.outcome) == (week, None, "set_aside"):
+        return
     if any(row.week == week for row in rows):
         raise NotAllowed("The task already has a row in that week.")
     active = work_is_active(connection, user_id, task)
@@ -501,8 +507,9 @@ def check_swap_across(connection: Connection, user_id: UUID, swap: Swap, weeks: 
 
 def later(connection: Connection, user_id: UUID, task_id: UUID) -> None:
     """A one-off goal's step leaves its week and waits on the goal again: its row in play is
-    deleted, so the week never had it. Other tasks are always in some week, or done. Sent
-    again, it changes nothing."""
+    deleted, so the week never had it. Under a goal that isn't active, so are its set-aside
+    rows, or resuming the goal would bring it back. Other tasks are always in some week, or
+    done. Sent again, it changes nothing."""
     lock_user(connection, user_id)
     task = get(connection, user_id, task_id)
     if task.state != "open":
@@ -510,9 +517,9 @@ def later(connection: Connection, user_id: UUID, task_id: UUID) -> None:
     if not is_step(connection, user_id, task):
         raise NotAllowed("Only a one-off goal's step can wait with no week.")
     rows = list(task_weeks.Querier(connection).list_task_weeks(task_id=task_id, user_id=user_id))
-    row = in_play(rows)
-    if row is not None:
-        task_weeks.Querier(connection).delete_task_week(id=row.id, user_id=user_id)
+    for row in rows:
+        if row.outcome in (None, "set_aside"):
+            task_weeks.Querier(connection).delete_task_week(id=row.id, user_id=user_id)
 
 
 def is_step(connection: Connection, user_id: UUID, task: models.Task) -> bool:
@@ -630,8 +637,11 @@ def bring_back(
 def reorder_steps(connection: Connection, user_id: UUID, goal_id: UUID, order: StepOrder) -> None:
     """Puts a one-off goal's listed steps in the order given, which must name each once."""
     lock_user(connection, user_id)
-    if goals.Querier(connection).get_goal(id=goal_id, user_id=user_id) is None:
+    goal = goals.Querier(connection).get_goal(id=goal_id, user_id=user_id)
+    if goal is None:
         raise NotFound
+    if goal.type != "one_off":
+        raise NotAllowed("Only a one-off goal's steps have an order.")
     queries = tasks.Querier(connection)
     listed = [row.id for row in queries.list_steps(goal_id=goal_id, user_id=user_id)]
     if len(order.ids) != len(listed) or set(order.ids) != set(listed):

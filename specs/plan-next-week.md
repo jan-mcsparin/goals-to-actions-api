@@ -1,6 +1,6 @@
 # Spec: Plan next week on any day
 
-Status: draft, 2026-12-04; decision 1 and the two `users` columns settled with Jan the same day; finalised when its plan is written. Issue: [#76](https://github.com/jan-mcsparin/goals-to-actions-api/issues/76). From the brief [plan next week on any day](../../docs/briefs/plan-next-week-any-day.md) and [design review round 1](../../docs/briefs/design-review-round-1.md), part D. Changes ADR-009 (its "Revisited 2026-12-04" section). An addition to `week-turnover`, `planner` and `settings-sync`. The front end's [#118](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/118) ([`specs/118-plan-next-week.md`](../../web-frontend/specs/118-plan-next-week.md)) waits on it.
+Status: draft, 2026-12-04; decisions 1 and 2 and the two `users` columns settled with Jan the same day; finalised when its plan is written. Issue: [#76](https://github.com/jan-mcsparin/goals-to-actions-api/issues/76). From the brief [plan next week on any day](../../docs/briefs/plan-next-week-any-day.md) and [design review round 1](../../docs/briefs/design-review-round-1.md), part D. Changes ADR-009 (its "Revisited 2026-12-04" section). An addition to `week-turnover`, `planner` and `settings-sync`. The front end's [#118](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/118) ([`specs/118-plan-next-week.md`](../../web-frontend/specs/118-plan-next-week.md)) waits on it.
 
 ## Objective
 
@@ -25,7 +25,7 @@ References: [`week-turnover`](week-turnover.md) (opening, closing, wrap-up, the 
 4. **When it was planned.** `users` gains `next_week_opened_on date`, set when a week opens ahead of its start (by request or by the setting). The week read gains `plannedOn` (that day, for next week only; empty otherwise) for the phone's note "Planned Tuesday."
 5. **An open next week stays in step.** What already acts on both open weeks (`weeks_in_play`: a new goal's sessions, a raised or lowered target, a new, changed or turned-on recurring item, pause and resume, a new task's landing) keeps doing so, now for up to six days rather than one evening. No new rule, but each gets a test with next week opened on a Tuesday. Hand placements never move (rule 6).
 6. **A target change** takes effect in the current week, and in next week too once it's open (decision 1). `target_week` changes accordingly.
-7. **Wrap-up mid-week** (Jan, 2026-12-04: allowed once next week is open). `wrap_up` already allows any day once next week is open; what's new is what the old week's remaining days do (decision 2).
+7. **Wrap-up mid-week** (Jan, 2026-12-04: allowed once next week is open). `wrap_up` already allows any day once next week is open. What's new: the old week's remaining days belong to the new current week, so a task put on one lands there and counts for the new week (decision 2a). Nothing from the closed week stays on them or moves to the following week's same day.
 8. **Carry-overs still arrive when this week closes**, into next week's bank (ADR-013). Nothing about closing changes.
 
 ## Not in this
@@ -59,11 +59,11 @@ Through the client, with the clock pinned: next week opened on a Tuesday holds i
 
 ## Decisions
 
-1 settled with Jan, 2026-12-04, as recommended, and the two new `users` columns approved; the rest are recommendations to settle when the plan is written.
+1 and 2 settled with Jan, 2026-12-04, as recommended, and the two new `users` columns approved; the rest are recommendations to settle when the plan is written.
 
 1. **A target change once next week is open.** Today it takes effect only from next week once next week is open, "so Sunday night's score doesn't move". With next week open from Tuesday, that would freeze this week's target for days. **Settled: always take effect in the current week** (and next week follows, since the target row is the latest effective one). Lowering the target on Sunday night then does change this week's score; that's the person's choice, not the app's.
 2. **The old week's leftover days after a mid-week wrap-up** (Thursday wrap-up; Thursday to Sunday remain). Jan decided they "keep only what the person puts there". Today after a Sunday-night wrap-up the phone's day is in a closed week: it can be ticked late, but nothing can be placed there, and a new task goes to the new week's bank (`day_allowed`: from today on and in the current week or later). Two ways:
-   - **a. The new week reaches back** (recommended). A task put on a leftover day gets a row in the new current week, with its day before that week's Monday. `day_allowed` allows today on once wrapped up; `check_day` and the week read accept days from the wrap-up on. What's done there counts for the new week, as something done on Sunday night already does (data-model: "a task counts for the week of the row it was done in"). It changes the rule "a row's day is in its week" (`data-model.md`), and the front end's day and Week views must show those days.
+   - **a. The new week reaches back. Settled** (Jan: no action should leave the app unusable for a stretch of days). A task put on a leftover day gets a row in the new current week, with its day before that week's Monday. `day_allowed` allows today on once wrapped up; `check_day` and the week read accept days from the wrap-up on. What's done there counts for the new week, as something done on Sunday night already does (data-model: "a task counts for the week of the row it was done in"). It changes the rule "a row's day is in its week" (`data-model.md`), and the front end's day and Week views must show those days.
    - **b. Leftover days take nothing,** as Sunday night now: Today shows the closed day, read-only but tickable, and new tasks go to the new week's bank. No work, but it doesn't do what Jan decided.
 3. **Saturday morning's hour.** **Recommended: 8 a.m.** The brief gives no time.
 4. **Turning the setting earlier after the moment has passed** (Saturday noon, set to Friday evening). **Recommended: next week opens on the next request**, since the moment is past. That's the setting doing what it says, not the app re-planning.

@@ -1,34 +1,50 @@
-# Implementation Plan: What the task sheet needs from the API (#72)
+# Implementation Plan: Milestones in date order, undated ones placed by hand (#73)
 
-Spec: [`specs/task-edit.md`](../specs/task-edit.md). Tasks: [`todo.md`](todo.md). (Plans for earlier specs are in git history.)
+Spec: [`specs/milestone-order.md`](../specs/milestone-order.md). Tasks: [`todo.md`](todo.md). (Plans for earlier specs are in git history.)
 
 ## Overview
 
-The front end's task sheet (#112) needs five things the API doesn't do yet: `updateTask` safe to queue, swap across weeks, a step into the bank or back to Later, steps in a hand order, and a hand rename that survives an edit to its recurring item. Everything else the sheet does already exists.
+`position` becomes the timeline order: hit and not-yet milestones first, then the upcoming ones, with a dated one placed by its date when it's added or its date changes and an undated one where the person puts it. `updateMilestone` becomes a plain edit; the not-yet follow-up (Move, Adjust) moves to a new `adjustMilestone`. A data migration puts existing goals into that order once.
 
-One PR in the API, branch `task-edit` (stacked on the spec PR #83), Part of #72 until the docs land. One migration (`tasks.step_position`). A parent-repo PR for `data-model.md` and `flows.md`.
+One PR in the API, branch `milestone-order`, "Part of #73" until the docs land, then "Closes #73". One data-only migration. A parent-repo PR for `flows.md` flow 6 and `data-model.md`. The front end's #115 follows, with the regenerated `openapi.json`.
 
 ## Architecture decisions
 
-- **Decisions 1, 2, 5, 6 settled with Jan, 2026-12-05.** Decision 3 (the phone lists next week's bank first) is the front end's. **Decision 4 taken as recommended:** Later deletes the row in play.
-- **Three small changes to the spec, for approval here:**
-  1. **No 409 for a `timeOfDay` on a task with no day.** A task in the bank can already have a time (`addTask` allows it), and the rule would force the phone to send place before edit. Nothing needs it.
-  2. **No `position` field on the steps the goal page returns.** The list comes back in hand order, which is all the phone needs for ↑ ↓.
-  3. **A cross-week swap sent twice gives the same answer.** After the first, the bank task's row has left `bankWeek`, so `row_in_week` would 409 and fail `test_repeats.py`. The swap first checks whether it is already done (this task in `week`'s bank, the bank task on `day`, placed by hand) and returns.
-- **Steps get a position when they're added** (`add`, under a one-off goal: last + 1). Dropped and done steps keep theirs; a deleted step leaves a gap, which ordering doesn't mind. Positions are unique per goal among undeleted steps, deferrable, as milestones' are.
-- **`reorderSteps` mirrors `reorderMilestones`**: user lock, the goal must exist, the list must be exactly the goal's undeleted steps (dropped ones included, since the page lists them).
+- **The order is worked out in Python, written with the existing `SetMilestonePositions`.** It renumbers from an id list in one statement, and the position constraint is deferrable, so milestones can trade places. No new query.
+- **Two pure functions in `app/milestones/order.py`** (no database), so the rules are tested on their own:
+  - `placed_by_date(rows, placed_id) -> list[UUID]`: the goal's ids with `placed` taken out and put just before the first upcoming dated milestone with a later date, or last. Never before a hit or not-yet one.
+  - `reorder_allowed(rows, ids) -> bool`: hit and not-yet keep their positions, dated upcoming ones keep their order, undated upcoming ones stay after the last hit or not-yet one.
+  `rules.py` stays the writes; `order.py` is new because the two functions are the part worth testing apart, and `rules.py` is already long.
+- **`add`**: inserted last by `AddMilestone` (unchanged), then, when dated, re-placed with `placed_by_date`. A repeat finds the row and returns before either step, as now.
+- **`update`** (plain): line and date set, status untouched, nothing pushed (`UpdateMilestone` loses its status `case`, or a new query `EditMilestone` does it; the first, since `adjust` sets status itself). Re-placed only when the row is upcoming, the new date isn't empty and differs from the old.
+- **`adjust`**: today's `update` body (push, then line and date) plus `status = 'upcoming'`; 409 on a hit milestone. `MilestoneEdit` is its body. No re-placing.
+- **The migration** numbers each goal's milestones in SQL with window functions: hit and not-yet first by position; then the upcoming ones' slots, where the dated slots are refilled by the dated ones in `(target_date, position)` order. It runs `set constraints milestones_position_unique deferred` first. Down does nothing.
+- **No schema change,** so `schema.sql` and `app/db/` change only if `UpdateMilestone` does.
 
 ## Tasks
 
-1. **`updateTask` is queueable.** `update` refuses (409) a task that isn't open; the route declares `NOT_ALLOWED`. Tests: rename a done, a dropped and a lapsed task → 409; a deleted one → 404; twice is one change. `test_queued_writes.py` gains `updateTask`; `specs/tasks-week.md` lists it. (S)
-2. **A hand rename survives an item edit.** `RenameItemOpenTasks` also matches the old title; `recurring_items/rules.py` passes it. `sqlc generate`. Test: two open tasks of an item, one renamed by hand; edit the item's name → only the other takes it; edit its schedule only → the hand name stays. (S)
-3. **Swap across weeks.** `Swap.bank_week` (optional, empty = `week`); `swap` takes the bank row from `bank_week`; when the weeks differ, the bank task must be added by hand (409 otherwise) and its row moves to `week` on the day, placed by hand (`move_task_week`); the already-swapped check (decision 3 above). Tests: next-week task ↔ this week's by-hand bank task; a goal session from this week's bank refused; next week not open refused; a day before today refused; sent twice, same answer. (M)
-4. **A waiting step goes to the bank.** `move_to_bank` with no row in play: a by-hand open task gets a row in the current week's bank, set aside under a goal that isn't active; `week` isn't checked. Tests: a waiting step to the bank; under a paused goal, set aside; a done task 409. (S)
-5. **Later.** `POST /tasks/{id}/later` (`sendTaskLater`): a step's row in play is deleted (soft, `deleted_at`), so it waits again; 409 for a task that isn't a step, a done one, or one in a closed week; sent again on a waiting step, nothing changes. Queueable: `test_queued_writes.py`, `test_repeats.py`, `test_other_user.py` where it applies, `specs/tasks-week.md`. (M)
-6. **Steps keep a hand order.** Migration `tasks.step_position` (check ≥ 1, unique per goal among undeleted rows, deferrable; existing steps numbered by `created_at`); `add` sets it; `ListSteps` orders by it; `POST /goals/{id}/steps/reorder` (`reorderSteps`). Tests: new steps go last; reorder; a wrong list 409; another user's goal 404; twice is the same; a line in `test_user_lock.py`; the migration numbers existing steps (up and down). (M)
-7. **Contract and docs.** `openapi.json`; `moveTaskToBank`, `updateTask` and `Swap.bankWeek` descriptions; `specs/README.md` row and spec status (built, with the three changes above). Parent repo (own branch and PR): `data-model.md` (`step_position`, a step's three places), `flows.md` (a one-off goal's steps: bank, Later, order; the task sheet's swap across weeks). (S)
+1. **The order functions.** `app/milestones/order.py` with `placed_by_date` and `reorder_allowed`; `tests/test_milestone_order.py` on rows built in memory: an empty upcoming part, ties, Jan 1 / *undated* / Mar 1 + Feb 1, a not-yet Next with an earlier-dated upcoming one, each refusal the spec lists, the current order allowed. (S)
+2. **Add sorts a dated milestone in.** `rules.add` re-places after the insert. Tests in `test_milestones.py`: added out of date order, read back in date order; undated last; the Feb 1 case; never before a not-yet one; the same add twice unchanged. (S)
+3. **A plain `updateMilestone` and a new `adjustMilestone`.** `rules.update` as above; `rules.adjust` and `POST /milestones/{id}/adjust` (`adjust_milestone`, `NOT_FOUND | NOT_ALLOWED`, audit action "adjust milestone"). The existing push and not-yet tests move to `adjust`; new ones for `update`: re-sorts an upcoming one and no other, a line-only edit and a cleared date move nothing, a not-yet one stays not yet and Next, a hit one stays put, nothing pushed. `adjust`: 409 on hit, 404 for another user's, twice is one change. A case in `test_repeats.py`, a line in `test_user_lock.py`. (M)
+4. **Reorder's rule.** `rules.reorder` checks `reorder_allowed` (409 "Only a milestone with no date can be moved."). Tests: an undated one moved first among the upcoming ones becomes Next and can be checked in; moving a dated one, passing a hit or not-yet one, refused; the current order accepted. The existing reorder test is rewritten with undated milestones. (S)
+5. **The migration.** `db/migrations/<timestamp>_milestones_in_date_order.sql`; `bin/dbmate up`, `bin/dbmate --test up`. Test (in the style of `test_milestones_table.py`): rows put out of order by hand, the migration's `update` run again, read back in order with undated ones in their slots and hit ones first. If running the up block from a test is awkward, the numbering goes in a named query the migration repeats, and the test calls the query. (S)
+6. **Contract and docs.** `uv run python -m app.openapi`; route and model descriptions. `specs/milestone-order.md` status (built, with anything changed under "As built"), notes under `milestones-check-ins` settled 2 and 4, `specs/README.md` row 21 (built). Parent repo (own branch and PR): `flows.md` flow 6 (the order; a plain edit pushes nothing, Move and Adjust do), `data-model.md` (milestones: what `position` means), the brief's status line. (S)
 
 ## Checkpoints
 
 - After each task: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`, the touched tests.
-- After task 7: the full suite by a Sonnet agent; then review and the PRs. Then the front end's plan starts (it needs the regenerated `openapi.json`).
+- After task 3: the whole milestone suite (`test_milestones.py`, `test_delete_milestone.py`, `test_repeats.py`, `test_user_lock.py`), since the old `update` behaviour moves.
+- After task 6: the full suite by a Sonnet agent; then review and the PRs. Then the front end's #115 is planned against the new `openapi.json`.
+
+## Risks
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| The front end's not-yet card sends Move and Adjust as `updateMilestone` until #115 ships, so the card stays until Keep | Low (settled: accepted) | #115 next; say so in the PR |
+| The migration renumbers with the unique constraint checked per row | Med | `set constraints ... deferred` in the migration; tested |
+| Legacy hand order put an upcoming milestone before a hit one | Low | The migration's first rule puts hit and not-yet ones first |
+| Other reads rely on `position` meaning "added order" (week read's milestone dates, "Milestone 2 of 6") | Low | They read it as timeline order, which is what they show; checked in task 3's suite run |
+
+## Open questions
+
+None. One small call made here, for your OK: the order functions go in a new `app/milestones/order.py` rather than in `rules.py`.

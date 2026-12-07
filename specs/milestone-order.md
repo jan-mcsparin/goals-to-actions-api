@@ -1,6 +1,6 @@
 # Spec: Milestones in date order, undated ones placed by hand
 
-Status: draft 2026-12-07; decisions 1 to 6 and both open questions settled by Jan as recommended, 2026-12-07. Issue: [#73](https://github.com/jan-mcsparin/goals-to-actions-api/issues/73). From the [design review round 1 brief](../../docs/briefs/design-review-round-1.md), part B. An addition to `milestones-check-ins`. The front end's [#115](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/115) ([`specs/115-milestone-sheet.md`](../../web-frontend/specs/115-milestone-sheet.md), "Needs from API #73") waits on it.
+Status: planned 2026-12-07 (`../tasks/plan.md`); decisions 1 to 6 and both open questions settled by Jan as recommended, 2026-12-07. Issue: [#73](https://github.com/jan-mcsparin/goals-to-actions-api/issues/73). From the [design review round 1 brief](../../docs/briefs/design-review-round-1.md), part B. An addition to `milestones-check-ins`. The front end's [#115](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/115) ([`specs/115-milestone-sheet.md`](../../web-frontend/specs/115-milestone-sheet.md), "Needs from API #73") waits on it.
 
 ## Objective
 

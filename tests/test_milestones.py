@@ -44,6 +44,13 @@ def lines(goal_page: Any) -> list[tuple[int, str]]:
     return [(m["position"], m["measurableLine"]) for m in goal_page["milestones"]]
 
 
+def set_status(connection: Connection, milestone_id: str, status: str) -> None:
+    connection.execute(
+        text("update milestones set status = :status where id = :id"),
+        {"id": milestone_id, "status": status},
+    )
+
+
 # The goal's page
 
 
@@ -85,6 +92,34 @@ def test_add_puts_the_milestone_last_and_returns_the_page(goals_client: TestClie
         "result": None,
     }
     assert added["progress"] == {"hit": 0, "of": 3}
+
+
+def test_dated_milestones_are_added_in_date_order(goals_client: TestClient) -> None:
+    added = goal_with_dates(goals_client, 30, 10, 20)
+
+    assert dates(added) == [day(10), day(20), day(30)]
+    assert lines(added) == [(1, "M2"), (2, "M3"), (3, "M1")]
+
+
+def test_an_undated_milestone_is_added_last(goals_client: TestClient) -> None:
+    assert dates(goal_with_dates(goals_client, 30, 10, None)) == [day(10), day(30), None]
+
+
+def test_a_dated_milestone_goes_before_the_first_later_one(goals_client: TestClient) -> None:
+    added = goal_with_dates(goals_client, 10, None, 30, 20)
+
+    assert dates(added) == [day(10), None, day(20), day(30)]
+
+
+def test_a_dated_milestone_is_never_added_before_a_not_yet_one(
+    goals_client: TestClient, connection: Connection
+) -> None:
+    before = goal_with_dates(goals_client, 10, 20)
+    set_status(connection, before["milestones"][0]["id"], "not_yet")
+
+    after = add_milestone(goals_client, before["goal"]["id"], "Early", day(5)).json()
+
+    assert dates(after) == [day(10), day(5), day(20)]
 
 
 def test_a_quitting_goal_has_milestones(goals_client: TestClient) -> None:

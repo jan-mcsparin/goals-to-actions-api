@@ -1,8 +1,10 @@
-# session-names: Name goal sessions after the target's unit (#71)
+# task-edit: What the task sheet needs from the API (#72)
 
-- [x] 1. The rule: `session_title` and its table test
-- [x] 2. New sessions take it
-- [x] 3. A unit or kind change renames open sessions
-- [x] 4. A goal rename renames an amount target's open sessions
-- [x] 5. Contract and docs (API and docs repo)
+- [x] 1. `updateTask` is queueable
+- [x] 2. A hand rename survives an item edit
+- [x] 3. Swap across weeks
+- [x] 4. A waiting step goes to the bank
+- [x] 5. Later (`sendTaskLater`)
+- [x] 6. Steps keep a hand order (`step_position`, `reorderSteps`)
+- [x] 7. Contract and docs (API and parent repo)
 - [x] Checkpoint: full checks by a Sonnet agent; review, then the PRs

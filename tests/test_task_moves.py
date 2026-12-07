@@ -321,6 +321,82 @@ def test_a_swap_with_another_users_task_is_not_found(
     assert swap(tasks_client, theirs, on_today["id"], today()).status_code == 404
 
 
+# swapTasks across weeks (spec `task-edit` 2)
+
+
+def swap_across(client: TestClient, task_id: str, bank_task_id: str, day: date) -> Any:
+    """A task on a day in next week, for one from this week's bank."""
+    return client.post(
+        f"/api/tasks/{task_id}/swap",
+        json={
+            "week": next_week().isoformat(),
+            "bankWeek": this_week().isoformat(),
+            "bankTaskId": bank_task_id,
+            "day": day.isoformat(),
+        },
+    )
+
+
+def test_a_next_week_task_swaps_with_one_added_to_this_weeks_bank(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    open_next_week(connection)
+    tuesday = next_week() + timedelta(days=1)
+    on_tuesday = add_task(tasks_client, title="Fix the bike tire", day=tuesday.isoformat())
+    in_bank = add_task(tasks_client, title="Buy lift passes")
+
+    response = swap_across(tasks_client, on_tuesday["id"], in_bank["id"], tuesday)
+
+    assert response.status_code == 200, response.text
+    assert rows(connection, on_tuesday["id"]) == [(next_week(), None, False, None)]
+    assert rows(connection, in_bank["id"]) == [(next_week(), tuesday, True, None)]
+    assert response.json()["placed"]["week"] == next_week().isoformat()
+
+
+def test_the_same_swap_across_weeks_twice_gives_the_same_answer(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    open_next_week(connection)
+    tuesday = next_week() + timedelta(days=1)
+    on_tuesday = add_task(tasks_client, day=tuesday.isoformat())
+    in_bank = add_task(tasks_client)
+    first = swap_across(tasks_client, on_tuesday["id"], in_bank["id"], tuesday)
+    again = swap_across(tasks_client, on_tuesday["id"], in_bank["id"], tuesday)
+
+    assert (first.status_code, again.status_code) == (200, 200), again.text
+    assert again.json() == first.json()
+
+
+def test_a_goal_session_in_this_weeks_bank_cant_swap_into_next_week(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    create_goal(tasks_client, lifting())
+    session = next(row for row in week_read(tasks_client)["tasks"] if row["goalId"])
+    open_next_week(connection)
+    tuesday = next_week() + timedelta(days=1)
+    on_tuesday = add_task(tasks_client, day=tuesday.isoformat())
+    connection.execute(
+        text("update task_weeks set planned_day = null where task_id = :id"), {"id": session["id"]}
+    )
+
+    response = swap_across(tasks_client, on_tuesday["id"], session["id"], tuesday)
+
+    assert response.status_code == 409
+    assert "stays in its own week" in response.text
+    assert rows(connection, on_tuesday["id"]) == [(next_week(), tuesday, True, None)]
+
+
+def test_a_swap_into_a_week_that_hasnt_opened_is_refused(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    tuesday = next_week() + timedelta(days=1)
+    pinned = add_task(tasks_client, day=tuesday.isoformat())
+    in_bank = add_task(tasks_client)
+
+    assert swap_across(tasks_client, pinned["id"], in_bank["id"], tuesday).status_code == 409
+    assert rows(connection, in_bank["id"]) == [(this_week(), None, False, None)]
+
+
 # dropTask
 
 
@@ -500,3 +576,114 @@ def test_a_set_aside_goal_session_cannot_be_placed(tasks_client: TestClient) -> 
     assert tasks_client.post(f"/api/goals/{goal['id']}/pause").is_success
 
     assert place(tasks_client, session["id"], last_day_this_week()).status_code == 409
+
+
+# A step's places: the bank and Later (spec `task-edit` 3)
+
+
+def test_a_waiting_step_goes_to_this_weeks_bank(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    step = waiting_step(tasks_client)
+
+    response = to_bank(tasks_client, step["id"])
+    again = to_bank(tasks_client, step["id"])
+
+    assert response.status_code == 200, response.text
+    assert response.json()["week"] == this_week().isoformat()
+    assert again.json() == response.json()
+    assert rows(connection, step["id"]) == [(this_week(), None, False, None)]
+
+
+def test_a_waiting_step_under_a_paused_goal_goes_to_the_bank_set_aside(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    goal = one_off(tasks_client)
+    step = waiting_step(tasks_client, goal["id"])
+    assert tasks_client.post(f"/api/goals/{goal['id']}/pause").is_success
+
+    assert to_bank(tasks_client, step["id"]).status_code == 200
+
+    assert rows(connection, step["id"]) == [(this_week(), None, False, "set_aside")]
+
+
+def test_a_done_step_cant_go_to_the_bank(tasks_client: TestClient) -> None:
+    step = waiting_step(tasks_client)
+    check_off(tasks_client, step["id"])
+
+    assert to_bank(tasks_client, step["id"]).status_code == 409
+
+
+def live_rows(connection: Connection, task_id: str) -> list[Any]:
+    return list(
+        connection.execute(
+            text("select week from task_weeks where task_id = :id and deleted_at is null"),
+            {"id": task_id},
+        )
+    )
+
+
+def later(client: TestClient, task_id: str) -> Any:
+    return client.post(f"/api/tasks/{task_id}/later")
+
+
+@pytest.mark.parametrize("where", ["day", "bank"])
+def test_a_step_sent_later_waits_again(
+    tasks_client: TestClient, connection: Connection, where: str
+) -> None:
+    step = waiting_step(tasks_client)
+    if where == "day":
+        place(tasks_client, step["id"], last_day_this_week())
+    else:
+        to_bank(tasks_client, step["id"])
+
+    response = later(tasks_client, step["id"])
+    again = later(tasks_client, step["id"])
+
+    assert response.status_code == 200, response.text
+    assert response.json() == step
+    assert again.json() == step
+    assert live_rows(connection, step["id"]) == []
+    assert row_actions(connection, step["id"])[-1] == "send task later"
+
+
+def test_a_task_that_isnt_a_step_cant_be_sent_later(tasks_client: TestClient) -> None:
+    goal = create_goal(tasks_client, lifting())
+    for task in (add_task(tasks_client), add_task(tasks_client, goalId=goal["id"])):
+        assert later(tasks_client, task["id"]).status_code == 409
+
+
+def test_a_done_or_dropped_step_cant_be_sent_later(tasks_client: TestClient) -> None:
+    done, dropped = waiting_step(tasks_client), waiting_step(tasks_client)
+    check_off(tasks_client, done["id"])
+    drop(tasks_client, dropped["id"])
+
+    assert later(tasks_client, done["id"]).status_code == 409
+    assert later(tasks_client, dropped["id"]).status_code == 409
+
+
+def test_a_step_sent_later_can_come_back_to_the_same_week(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    step = waiting_step(tasks_client)
+    to_bank(tasks_client, step["id"])
+    later(tasks_client, step["id"])
+
+    assert place(tasks_client, step["id"], last_day_this_week()).status_code == 200
+    assert later(tasks_client, step["id"]).status_code == 200
+    assert to_bank(tasks_client, step["id"]).status_code == 200
+    assert live_rows(connection, step["id"]) == [(this_week(),)]
+
+
+def test_a_set_aside_step_sent_later_stays_waiting_when_its_goal_resumes(
+    tasks_client: TestClient, connection: Connection
+) -> None:
+    goal = one_off(tasks_client)
+    step = waiting_step(tasks_client, goal["id"])
+    to_bank(tasks_client, step["id"])
+    assert tasks_client.post(f"/api/goals/{goal['id']}/pause").is_success
+
+    assert later(tasks_client, step["id"]).status_code == 200
+    assert tasks_client.post(f"/api/goals/{goal['id']}/resume").is_success
+
+    assert live_rows(connection, step["id"]) == []

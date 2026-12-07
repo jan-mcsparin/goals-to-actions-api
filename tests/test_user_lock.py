@@ -21,7 +21,16 @@ from app.milestones.models import MilestoneEdit, MilestoneOrder, NewCheckIn, New
 from app.recurring_items import rules as item_rules
 from app.recurring_items.models import NewRecurringItem, RecurringItemEdit, WeeklySchedule
 from app.tasks import rules as task_rules
-from app.tasks.models import CheckOff, KeepIt, NewTask, Placing, Swap, ToBank
+from app.tasks.models import (
+    CheckOff,
+    KeepIt,
+    NewTask,
+    Placing,
+    StepOrder,
+    Swap,
+    TaskEdit,
+    ToBank,
+)
 from app.turnover.rules import catch_up
 
 NEW_GOAL = NewGoal(type="oneOff", label="Move house", measurable_line="Keys handed in")
@@ -99,8 +108,11 @@ WRITES: dict[str, Callable[[Connection], object]] = {
         Placing(week=date(2026, 11, 16), day=date(2026, 11, 16)),
         date(2026, 11, 16),
     ),
+    "update task": lambda tx: task_rules.update(
+        tx, FIXED_USER_ID, uuid4(), TaskEdit(title="Pack", due_date=None, time_of_day=None)
+    ),
     "move task to bank": lambda tx: task_rules.move_to_bank(
-        tx, FIXED_USER_ID, uuid4(), ToBank(week=date(2026, 11, 16))
+        tx, FIXED_USER_ID, uuid4(), ToBank(week=date(2026, 11, 16)), date(2026, 11, 16)
     ),
     "swap tasks": lambda tx: task_rules.swap(
         tx,
@@ -108,6 +120,10 @@ WRITES: dict[str, Callable[[Connection], object]] = {
         uuid4(),
         Swap(week=date(2026, 11, 16), bank_task_id=uuid4(), day=date(2026, 11, 16)),
         date(2026, 11, 16),
+    ),
+    "send task later": lambda tx: task_rules.later(tx, FIXED_USER_ID, uuid4()),
+    "reorder steps": lambda tx: task_rules.reorder_steps(
+        tx, FIXED_USER_ID, uuid4(), StepOrder(ids=[])
     ),
     "drop task": lambda tx: task_rules.drop(tx, FIXED_USER_ID, uuid4()),
     "delete task": lambda tx: task_rules.delete(tx, FIXED_USER_ID, uuid4()),

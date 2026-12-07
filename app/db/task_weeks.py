@@ -47,6 +47,12 @@ where task_weeks.user_id = :p2 and task_weeks.deleted_at is null and task_weeks.
 """
 
 
+DELETE_TASK_WEEK = """-- name: delete_task_week \\:exec
+update task_weeks set deleted_at = now()
+where id = :p1 and user_id = :p2 and deleted_at is null
+"""
+
+
 DELETE_TASK_WEEKS = """-- name: delete_task_weeks \\:exec
 update task_weeks set deleted_at = now()
 where task_id = :p1 and user_id = :p2 and deleted_at is null
@@ -144,6 +150,9 @@ class Querier:
 
     def delete_item_open_task_weeks(self, *, recurring_item_id: Optional[uuid.UUID], user_id: uuid.UUID) -> None:
         self._conn.execute(sqlalchemy.text(DELETE_ITEM_OPEN_TASK_WEEKS), {"p1": recurring_item_id, "p2": user_id})
+
+    def delete_task_week(self, *, id: uuid.UUID, user_id: uuid.UUID) -> None:
+        self._conn.execute(sqlalchemy.text(DELETE_TASK_WEEK), {"p1": id, "p2": user_id})
 
     def delete_task_weeks(self, *, task_id: uuid.UUID, user_id: uuid.UUID) -> None:
         self._conn.execute(sqlalchemy.text(DELETE_TASK_WEEKS), {"p1": task_id, "p2": user_id})

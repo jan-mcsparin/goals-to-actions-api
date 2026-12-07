@@ -46,7 +46,8 @@ def update_recurring_item(
     user_id: CurrentUserId,
     today: Today,
 ) -> RecurringItem:
-    """Changes the item, sent whole. Its open tasks are renamed. When the schedule changes,
+    """Changes the item, sent whole. Its open tasks are renamed, but one renamed by hand keeps
+    its own. When the schedule changes,
     this week's tasks, and next week's once it's open, follow it: a fixed-day task moves to
     its new day from today on, missing ones are added from today on, and extra open ones are
     removed. A task placed by hand or done stays."""

@@ -64,7 +64,7 @@ The front end's #31 follows it.
 | # | Module id | Issue | Covers | Depends on |
 | --- | --- | --- | --- | --- |
 | 18 | [`session-names`](session-names.md) | #71 | A count target's sessions named after its unit; renamed when it changes. Built. | 3, 7 |
-| 19 | [`task-edit`](task-edit.md) | #72 | What the task sheet needs: `updateTask` queueable, swap across weeks, a step's bank and Later, steps' hand order (`step_position`) | 5, 13, 17 |
+| 19 | [`task-edit`](task-edit.md) | #72 | What the task sheet needs: `updateTask` queueable, swap across weeks, a step's bank and Later, steps' hand order (`step_position`). Built. | 5, 13, 17 |
 | 20 | [`plan-next-week`](plan-next-week.md) | #76 | Next week opened on request any day; the opening-time setting; mid-week wrap-up; ADR-009 revisited | 7, 8, 11 |
 
 Order: #70 (no spec) → 18 → 19 → 20, each followed by its front-end piece (#119 after 18, #112 after 19, #118 after 20). Re-planning (#77) gets its spec after 20 is built.

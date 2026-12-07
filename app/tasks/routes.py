@@ -79,10 +79,12 @@ def add_task(
         return task_view(connection, user_id, task_id)
 
 
-@router.patch("/tasks/{task_id}", responses=NOT_FOUND)
+@router.patch("/tasks/{task_id}", responses=NOT_FOUND | NOT_ALLOWED)
 def update_task(
     task_id: UUID, body: TaskEdit, database: CurrentDatabase, user_id: CurrentUserId
 ) -> Task:
+    """Title, due date and time, sent whole; where the task is doesn't change. Safe to queue:
+    refused once the task is done, dropped or lapsed."""
     with database.transaction(user_id, "update task") as connection:
         rules.update(connection, user_id, task_id, body)
         return task_view(connection, user_id, task_id)
@@ -120,11 +122,12 @@ def place_task(
 
 @router.post("/tasks/{task_id}/bank", responses=NOT_FOUND | NOT_ALLOWED)
 def move_task_to_bank(
-    task_id: UUID, body: ToBank, database: CurrentDatabase, user_id: CurrentUserId
+    task_id: UUID, body: ToBank, database: CurrentDatabase, user_id: CurrentUserId, today: Today
 ) -> Task:
-    """Back to the bank: the day is cleared, and nothing else changes."""
+    """Back to the bank: the day is cleared, and nothing else changes. A waiting task added
+    by hand (with no week, such as a one-off goal's step) goes in the current week's bank."""
     with database.transaction(user_id, "move task to bank") as connection:
-        rules.move_to_bank(connection, user_id, task_id, body)
+        rules.move_to_bank(connection, user_id, task_id, body, today)
         return task_view(connection, user_id, task_id)
 
 
@@ -139,6 +142,15 @@ def swap_tasks(
             to_bank=task_view(connection, user_id, task_id),
             placed=task_view(connection, user_id, body.bank_task_id),
         )
+
+
+@router.post("/tasks/{task_id}/later", responses=NOT_FOUND | NOT_ALLOWED)
+def send_task_later(task_id: UUID, database: CurrentDatabase, user_id: CurrentUserId) -> Task:
+    """A one-off goal's step leaves its week, from a day or the bank, and waits on the goal
+    again. Only a step that isn't done. Safe to queue."""
+    with database.transaction(user_id, "send task later") as connection:
+        rules.later(connection, user_id, task_id)
+        return task_view(connection, user_id, task_id)
 
 
 @router.post("/tasks/{task_id}/drop", responses=NOT_FOUND | NOT_ALLOWED)

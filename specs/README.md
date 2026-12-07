@@ -59,15 +59,16 @@ Built before 13; the front end's #76 follows it.
 
 The front end's #31 follows it.
 
-**Design review round 1** ([brief](../../docs/briefs/design-review-round-1.md), drafted 2026-12-04). Additions to slices 3, 5, 7, 8 and 11. Each is a draft until its plan is written; its decisions are recommendations.
+**Design review round 1** ([brief](../../docs/briefs/design-review-round-1.md), drafted 2026-12-04). Additions to slices 3, 4, 5, 7, 8 and 11. Each is a draft until its plan is written; its decisions are recommendations.
 
 | # | Module id | Issue | Covers | Depends on |
 | --- | --- | --- | --- | --- |
 | 18 | [`session-names`](session-names.md) | #71 | A count target's sessions named after its unit; renamed when it changes. Built. | 3, 7 |
 | 19 | [`task-edit`](task-edit.md) | #72 | What the task sheet needs: `updateTask` queueable, swap across weeks, a step's bank and Later, steps' hand order (`step_position`). Built. | 5, 13, 17 |
 | 20 | [`plan-next-week`](plan-next-week.md) | #76 | Next week opened on request any day; the opening-time setting; mid-week wrap-up; ADR-009 revisited | 7, 8, 11 |
+| 21 | [`milestone-order`](milestone-order.md) | #73 | Milestones in date order, undated ones placed by hand; a plain `updateMilestone` and a new `adjustMilestone` for the not-yet follow-up | 4 |
 
-Order: #70 (no spec) → 18 → 19 → 20, each followed by its front-end piece (#119 after 18, #112 after 19, #118 after 20). Re-planning (#77) gets its spec after 20 is built.
+Order: #70 (no spec) → 18 → 19 → 20, each followed by its front-end piece (#119 after 18, #112 after 19, #118 after 20). 21 is followed by the front end's #115. Re-planning (#77) gets its spec after 20 is built.
 
 **Where the front end joins in** (shared decision 12):
 

@@ -10,7 +10,7 @@ from app.db import check_ins, goals, milestones, models
 from app.errors import NotAllowed, NotFound
 from app.goals import rules as goal_rules
 from app.milestones.models import MilestoneEdit, MilestoneOrder, NewCheckIn, NewMilestone
-from app.milestones.order import placed_by_date
+from app.milestones.order import placed_by_date, reorder_allowed
 from app.users import lock_user
 
 
@@ -96,14 +96,17 @@ def adjust(connection: Connection, user_id: UUID, milestone_id: UUID, edit: Mile
 
 
 def reorder(connection: Connection, user_id: UUID, goal_id: UUID, order: MilestoneOrder) -> None:
-    """Puts the goal's milestones in the order given, which must name each of them once."""
+    """Puts the goal's milestones in the order given, which must name each of them once. Only
+    undated upcoming milestones can move, among the upcoming ones."""
     lock_user(connection, user_id)
     if goals.Querier(connection).get_goal(id=goal_id, user_id=user_id) is None:
         raise NotFound
     queries = milestones.Querier(connection)
-    current = {row.id for row in queries.list_milestones(goal_id=goal_id, user_id=user_id)}
-    if len(order.ids) != len(current) or set(order.ids) != current:
+    rows = list(queries.list_milestones(goal_id=goal_id, user_id=user_id))
+    if len(order.ids) != len(rows) or set(order.ids) != {row.id for row in rows}:
         raise NotAllowed("The order must list every milestone of the goal once.")
+    if not reorder_allowed(rows, order.ids):
+        raise NotAllowed("Only a milestone with no date can be moved.")
     queries.set_milestone_positions(ids=order.ids, goal_id=goal_id, user_id=user_id)
 
 

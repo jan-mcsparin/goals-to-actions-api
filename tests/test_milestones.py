@@ -435,6 +435,56 @@ def test_reorder_puts_the_milestones_in_the_order_given(goals_client: TestClient
     assert lines(response.json()) == [(1, "M3"), (2, "M1"), (3, "M2")]
 
 
+def test_an_undated_milestone_moved_first_becomes_next(goals_client: TestClient) -> None:
+    before = goal_with_dates(goals_client, 10, 20, None)
+    first, second, undated = (m["id"] for m in before["milestones"])
+    goal_id = before["goal"]["id"]
+
+    moved = reorder(goals_client, goal_id, [undated, first, second])
+    checked_in = goals_client.put(
+        f"/api/check-ins/{uuid4()}",
+        json={"goalId": goal_id, "milestoneId": undated, "outcome": "hit", "result": None},
+    )
+
+    assert moved.status_code == 200, moved.text
+    assert lines(moved.json()) == [(1, "M3"), (2, "M1"), (3, "M2")]
+    assert checked_in.status_code == 200, checked_in.text
+
+
+def test_the_current_order_is_accepted(goals_client: TestClient) -> None:
+    before = goal_with_dates(goals_client, 10, None, 20)
+
+    response = reorder(goals_client, before["goal"]["id"], [m["id"] for m in before["milestones"]])
+
+    assert response.status_code == 200, response.text
+    assert response.json() == before
+
+
+@pytest.mark.parametrize("which", ["dated", "past hit", "past not yet", "before not yet"])
+def test_reorder_moves_only_undated_upcoming_milestones(
+    goals_client: TestClient, connection: Connection, which: str
+) -> None:
+    before = goal_with_dates(goals_client, 10, 20, None, 30)
+    first, second, undated, third = (m["id"] for m in before["milestones"])
+    if which in ("past hit", "past not yet"):
+        set_status(connection, first, "hit" if which == "past hit" else "not_yet")
+    if which == "before not yet":
+        set_status(connection, first, "hit")
+        set_status(connection, second, "not_yet")
+    ids = {
+        "dated": [first, third, undated, second],
+        "past hit": [second, first, undated, third],
+        "past not yet": [undated, first, second, third],
+        "before not yet": [first, undated, second, third],
+    }[which]
+
+    response = reorder(goals_client, before["goal"]["id"], ids)
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Only a milestone with no date can be moved."}
+    assert lines(page(goals_client, before["goal"]["id"])) == lines(before)
+
+
 @pytest.mark.parametrize("which", ["missing", "repeated", "unknown"])
 def test_reorder_must_name_each_milestone_once(goals_client: TestClient, which: str) -> None:
     before = goal_with_dates(goals_client, None, None)

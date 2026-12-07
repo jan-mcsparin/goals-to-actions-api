@@ -265,6 +265,22 @@ def test_a_line_only_edit_or_a_cleared_date_moves_nothing(
     assert [m["id"] for m in after["milestones"]] == [m["id"] for m in before["milestones"]]
 
 
+def test_a_line_only_edit_leaves_an_out_of_order_milestone_in_place(
+    goals_client: TestClient, connection: Connection
+) -> None:
+    # Dates can sit out of order (spec `milestone-order`, decision 3): Keep doesn't re-sort.
+    before = goal_with_dates(goals_client, 10, 20, 30)
+    second = before["milestones"][1]
+    connection.execute(
+        text("update milestones set target_date = :day where id = :id"),
+        {"id": second["id"], "day": day(5)},
+    )
+
+    after = update_milestone(goals_client, second["id"], "Renamed", day(5)).json()
+
+    assert [m["id"] for m in after["milestones"]] == [m["id"] for m in before["milestones"]]
+
+
 def test_update_keeps_a_not_yet_milestone_not_yet_and_next(
     goals_client: TestClient, connection: Connection
 ) -> None:

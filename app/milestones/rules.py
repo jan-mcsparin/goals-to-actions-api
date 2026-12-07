@@ -44,13 +44,41 @@ def add(connection: Connection, user_id: UUID, milestone_id: UUID, new: NewMiles
 
 
 def update(connection: Connection, user_id: UUID, milestone_id: UUID, edit: MilestoneEdit) -> UUID:
-    """Changes the line and date. A date moved later pushes the later dated milestones out by
-    as much, never past the deadline."""
+    """A plain edit: the line and date change, the status stays and nothing else moves. An
+    upcoming milestone whose date changes is put back in its place by date."""
     lock_user(connection, user_id)
     queries = milestones.Querier(connection)
     milestone = queries.get_milestone(id=milestone_id, user_id=user_id)
     if milestone is None:
         raise NotFound
+    goal = goal_with_milestones(connection, user_id, milestone.goal_id)
+    check_date(goal, edit.target_date)
+    queries.update_milestone(
+        id=milestone_id,
+        user_id=user_id,
+        measurable_line=edit.measurable_line,
+        target_date=edit.target_date,
+    )
+    if (
+        milestone.status == "upcoming"
+        and edit.target_date is not None
+        and edit.target_date != milestone.target_date
+    ):
+        place_by_date(queries, user_id, goal.id, milestone_id)
+    return goal.id
+
+
+def adjust(connection: Connection, user_id: UUID, milestone_id: UUID, edit: MilestoneEdit) -> UUID:
+    """After a "not yet", moves its date or adjusts its line, and makes it upcoming again. A date
+    moved later pushes the later dated milestones out by as much, never past the deadline. The
+    milestone stays where it is. Sent again, it changes nothing."""
+    lock_user(connection, user_id)
+    queries = milestones.Querier(connection)
+    milestone = queries.get_milestone(id=milestone_id, user_id=user_id)
+    if milestone is None:
+        raise NotFound
+    if milestone.status == "hit":
+        raise NotAllowed("A milestone that's hit has nothing to adjust.")
     goal = goal_with_milestones(connection, user_id, milestone.goal_id)
     check_date(goal, edit.target_date)
     rows = list(queries.list_milestones(goal_id=goal.id, user_id=user_id))
@@ -62,6 +90,8 @@ def update(connection: Connection, user_id: UUID, milestone_id: UUID, edit: Mile
         measurable_line=edit.measurable_line,
         target_date=edit.target_date,
     )
+    if milestone.status == "not_yet":
+        queries.set_milestone_status(id=milestone_id, user_id=user_id, status="upcoming")
     return goal.id
 
 

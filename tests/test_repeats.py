@@ -185,6 +185,14 @@ def keep_milestone(given: Given) -> Request:
     return "POST", f"/api/milestones/{milestone_id}/keep", None
 
 
+def adjust_milestone(given: Given) -> Request:
+    goal_id = goal(given.client)
+    milestone_id = milestone(given.client, goal_id)
+    ok(check_in(given.client, goal_id, milestone_id, "notYet", "140"))
+    body = {"measurableLine": "Bench 145", "targetDate": None}
+    return "POST", f"/api/milestones/{milestone_id}/adjust", body
+
+
 def delete_milestone(given: Given) -> Request:
     goal_id = goal(given.client)
     milestone(given.client, goal_id, "M1")
@@ -416,6 +424,7 @@ CASES: dict[str, Arrange] = {
     "updateMilestone": update_milestone,
     "reorderMilestones": reorder_milestones,
     "keepMilestone": keep_milestone,
+    "adjustMilestone": adjust_milestone,
     "deleteMilestone": delete_milestone,
     "checkIn": check_in_request,
     "answerQuitDay": answer_quit_day,

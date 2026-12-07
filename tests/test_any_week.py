@@ -365,9 +365,11 @@ def test_every_week_lists_its_check_ins_and_deadlines_for_active_goals(
     of = tasks_client.get(f"/api/goals/{strong['id']}").json()["progress"]["of"]
     assert of == 6
     check_in = {"goalId": strong["id"], "goalLabel": "Be strong", "of": of}
+    # Added in date order among the upcoming ones: Bench 135 (hit), Bench 165 (not yet),
+    # Squat 200, Bench 155, Bench 185.
     assert week["checkIns"] == [
-        check_in | {"milestoneId": upcoming, "position": 2, "day": "2026-12-09"},
-        check_in | {"milestoneId": moved, "position": 3, "day": "2026-12-10"},
+        check_in | {"milestoneId": upcoming, "position": 4, "day": "2026-12-09"},
+        check_in | {"milestoneId": moved, "position": 2, "day": "2026-12-10"},
     ]
     assert week["deadlines"] == [{"goalId": swim["id"], "goalLabel": "Swim", "day": "2026-12-10"}]
     this_week = get_week(tasks_client, THIS_WEEK)

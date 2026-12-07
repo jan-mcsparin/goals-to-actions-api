@@ -90,6 +90,9 @@ WRITES: dict[str, Callable[[Connection], object]] = {
     ),
     "delete milestone": lambda tx: milestone_rules.delete(tx, FIXED_USER_ID, uuid4()),
     "keep milestone": lambda tx: milestone_rules.keep(tx, FIXED_USER_ID, uuid4()),
+    "adjust milestone": lambda tx: milestone_rules.adjust(
+        tx, FIXED_USER_ID, uuid4(), MilestoneEdit(measurable_line="Bench 145")
+    ),
     "add task": lambda tx: task_rules.add(
         tx, FIXED_USER_ID, uuid4(), NewTask(title="Pack"), date(2026, 11, 16)
     ),

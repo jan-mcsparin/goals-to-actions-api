@@ -39,9 +39,25 @@ def update_milestone(
     user_id: CurrentUserId,
     today: Today,
 ) -> GoalPage:
-    """Also how a "not yet" is moved (a new date) or adjusted (a new line)."""
+    """A plain edit of the line and date. The status stays and no other milestone moves; an
+    upcoming milestone whose date changes is put in its place by date."""
     with database.transaction(user_id, "update milestone") as connection:
         goal_id = rules.update(connection, user_id, milestone_id, body)
+        return goal_page(connection, user_id, goal_id, today)
+
+
+@router.post("/milestones/{milestone_id}/adjust", responses=NOT_FOUND | NOT_ALLOWED)
+def adjust_milestone(
+    milestone_id: UUID,
+    body: MilestoneEdit,
+    database: CurrentDatabase,
+    user_id: CurrentUserId,
+    today: Today,
+) -> GoalPage:
+    """After a "not yet": move its date or adjust its line, and make it upcoming again. A date
+    moved later pushes the later dated milestones out by as much, never past the deadline."""
+    with database.transaction(user_id, "adjust milestone") as connection:
+        goal_id = rules.adjust(connection, user_id, milestone_id, body)
         return goal_page(connection, user_id, goal_id, today)
 
 

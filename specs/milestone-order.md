@@ -1,6 +1,6 @@
 # Spec: Milestones in date order, undated ones placed by hand
 
-Status: draft 2026-12-07; decisions 1 to 6 and both open questions settled by Jan as recommended, 2026-12-07. Issue: [#73](https://github.com/jan-mcsparin/goals-to-actions-api/issues/73). From the [design review round 1 brief](../../docs/briefs/design-review-round-1.md), part B. An addition to `milestones-check-ins`. The front end's [#115](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/115) ([`specs/115-milestone-sheet.md`](../../web-frontend/specs/115-milestone-sheet.md), "Needs from API #73") waits on it.
+Status: built 2026-12-07 (plan in `../tasks/plan.md`; what changed while building is under As built); decisions 1 to 6 and both open questions settled by Jan as recommended, 2026-12-07. Issue: [#73](https://github.com/jan-mcsparin/goals-to-actions-api/issues/73). From the [design review round 1 brief](../../docs/briefs/design-review-round-1.md), part B. An addition to `milestones-check-ins`. The front end's [#115](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/115) ([`specs/115-milestone-sheet.md`](../../web-frontend/specs/115-milestone-sheet.md), "Needs from API #73") waits on it.
 
 ## Objective
 
@@ -137,3 +137,10 @@ Both settled by Jan, 2026-12-07, as recommended.
 
 1. **The gap between the two PRs.** Once this merges, the front end's not-yet card still sends Move and Adjust as `updateMilestone`, which would no longer make the milestone upcoming: the card would stay until Keep is tapped. Accepted for the short gap before #115 (one user, the dev setup): one PR here, not two.
 2. **Decision 3's rare out-of-order case.** Kept as written: Keep doesn't re-sort, so Next never moves to a different milestone on its own.
+
+## As built
+
+- **The order functions are in `app/milestones/order.py`** (`placed_by_date`, `reorder_allowed`), tested without the database in `tests/test_milestone_order.py`.
+- **`UpdateMilestone` no longer touches the status;** `adjust` sets it with `SetMilestoneStatus`. No new query.
+- **The migration needs no `set constraints`:** the position constraint is deferrable, so a single `update` is checked when it ends, as `SetMilestonePositions` already relies on. Its test (`tests/test_milestones_table.py`) runs the file's up block again over rows put out of order.
+- **One existing test changed its expectations:** `test_any_week.py` added milestones out of date order and expected them to keep that order; they now sort.

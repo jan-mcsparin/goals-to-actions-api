@@ -135,8 +135,7 @@ where id = :p1 and user_id = :p2 and deleted_at is null
 
 UPDATE_MILESTONE = """-- name: update_milestone \\:one
 update milestones
-set measurable_line = :p3, target_date = :p4,
-  status = case when status = 'not_yet' then 'upcoming' else status end
+set measurable_line = :p3, target_date = :p4
 where id = :p1 and user_id = :p2 and deleted_at is null
 returning id, user_id, goal_id, goal_type, position, measurable_line, target_date, status, created_at, updated_at, deleted_at
 """

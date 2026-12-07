@@ -1,10 +1,10 @@
-# task-edit: What the task sheet needs from the API (#72)
+# milestone-order: Milestones in date order, undated ones placed by hand (#73)
 
-- [x] 1. `updateTask` is queueable
-- [x] 2. A hand rename survives an item edit
-- [x] 3. Swap across weeks
-- [x] 4. A waiting step goes to the bank
-- [x] 5. Later (`sendTaskLater`)
-- [x] 6. Steps keep a hand order (`step_position`, `reorderSteps`)
-- [x] 7. Contract and docs (API and parent repo)
+- [x] 1. The order functions (`app/milestones/order.py`)
+- [x] 2. Add sorts a dated milestone in
+- [x] 3. A plain `updateMilestone` and a new `adjustMilestone`
+- [x] Checkpoint: the milestone suite
+- [x] 4. Reorder's rule
+- [x] 5. The migration
+- [x] 6. Contract and docs (API and parent repo)
 - [x] Checkpoint: full checks by a Sonnet agent; review, then the PRs

@@ -10,11 +10,13 @@ from app.db import check_ins, goals, milestones, models
 from app.errors import NotAllowed, NotFound
 from app.goals import rules as goal_rules
 from app.milestones.models import MilestoneEdit, MilestoneOrder, NewCheckIn, NewMilestone
+from app.milestones.order import placed_by_date, reorder_allowed
 from app.users import lock_user
 
 
 def add(connection: Connection, user_id: UUID, milestone_id: UUID, new: NewMilestone) -> UUID:
-    """Adds the milestone last. Sent again, it changes nothing."""
+    """Adds the milestone: a dated one by its date among the upcoming ones, an undated one last.
+    Sent again, it changes nothing."""
     lock_user(connection, user_id)
     queries = milestones.Querier(connection)
     existing = queries.get_milestone(id=milestone_id, user_id=user_id)
@@ -36,17 +38,47 @@ def add(connection: Connection, user_id: UUID, milestone_id: UUID, new: NewMiles
     )
     if added is None:
         raise NotAllowed("That id is already in use.")
+    if new.target_date is not None:
+        place_by_date(queries, user_id, goal.id, milestone_id)
     return goal.id
 
 
 def update(connection: Connection, user_id: UUID, milestone_id: UUID, edit: MilestoneEdit) -> UUID:
-    """Changes the line and date. A date moved later pushes the later dated milestones out by
-    as much, never past the deadline."""
+    """A plain edit: the line and date change, the status stays and nothing else moves. An
+    upcoming milestone whose date changes is put back in its place by date."""
     lock_user(connection, user_id)
     queries = milestones.Querier(connection)
     milestone = queries.get_milestone(id=milestone_id, user_id=user_id)
     if milestone is None:
         raise NotFound
+    goal = goal_with_milestones(connection, user_id, milestone.goal_id)
+    check_date(goal, edit.target_date)
+    queries.update_milestone(
+        id=milestone_id,
+        user_id=user_id,
+        measurable_line=edit.measurable_line,
+        target_date=edit.target_date,
+    )
+    if (
+        milestone.status == "upcoming"
+        and edit.target_date is not None
+        and edit.target_date != milestone.target_date
+    ):
+        place_by_date(queries, user_id, goal.id, milestone_id)
+    return goal.id
+
+
+def adjust(connection: Connection, user_id: UUID, milestone_id: UUID, edit: MilestoneEdit) -> UUID:
+    """After a "not yet", moves its date or adjusts its line, and makes it upcoming again. A date
+    moved later pushes the later dated milestones out by as much, never past the deadline. The
+    milestone stays where it is. Sent again, it changes nothing."""
+    lock_user(connection, user_id)
+    queries = milestones.Querier(connection)
+    milestone = queries.get_milestone(id=milestone_id, user_id=user_id)
+    if milestone is None:
+        raise NotFound
+    if milestone.status == "hit":
+        raise NotAllowed("A milestone that's hit has nothing to adjust.")
     goal = goal_with_milestones(connection, user_id, milestone.goal_id)
     check_date(goal, edit.target_date)
     rows = list(queries.list_milestones(goal_id=goal.id, user_id=user_id))
@@ -58,18 +90,23 @@ def update(connection: Connection, user_id: UUID, milestone_id: UUID, edit: Mile
         measurable_line=edit.measurable_line,
         target_date=edit.target_date,
     )
+    if milestone.status == "not_yet":
+        queries.set_milestone_status(id=milestone_id, user_id=user_id, status="upcoming")
     return goal.id
 
 
 def reorder(connection: Connection, user_id: UUID, goal_id: UUID, order: MilestoneOrder) -> None:
-    """Puts the goal's milestones in the order given, which must name each of them once."""
+    """Puts the goal's milestones in the order given, which must name each of them once. Only
+    undated upcoming milestones can move, among the upcoming ones."""
     lock_user(connection, user_id)
     if goals.Querier(connection).get_goal(id=goal_id, user_id=user_id) is None:
         raise NotFound
     queries = milestones.Querier(connection)
-    current = {row.id for row in queries.list_milestones(goal_id=goal_id, user_id=user_id)}
-    if len(order.ids) != len(current) or set(order.ids) != current:
+    rows = list(queries.list_milestones(goal_id=goal_id, user_id=user_id))
+    if len(order.ids) != len(rows) or set(order.ids) != {row.id for row in rows}:
         raise NotAllowed("The order must list every milestone of the goal once.")
+    if not reorder_allowed(rows, order.ids):
+        raise NotAllowed("Only a milestone with no date can be moved.")
     queries.set_milestone_positions(ids=order.ids, goal_id=goal_id, user_id=user_id)
 
 
@@ -169,6 +206,15 @@ def pushed_dates(
             new = row.target_date + by
             pushed.append((row.id, min(new, deadline) if deadline else new))
     return pushed
+
+
+def place_by_date(
+    queries: milestones.Querier, user_id: UUID, goal_id: UUID, milestone_id: UUID
+) -> None:
+    """Puts an upcoming, dated milestone in its place by date. Nothing else moves."""
+    rows = list(queries.list_milestones(goal_id=goal_id, user_id=user_id))
+    order = placed_by_date(rows, milestone_id)
+    queries.set_milestone_positions(ids=order, goal_id=goal_id, user_id=user_id)
 
 
 def goal_with_milestones(connection: Connection, user_id: UUID, goal_id: UUID) -> models.Goal:

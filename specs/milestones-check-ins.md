@@ -59,9 +59,9 @@ Each returns the goal's page, and needs `X-Time-Zone`: `goal` (as `goals-targets
 ## Settled
 
 1. **A hit on the goal's own line marks the goal reached,** in the same transaction, as "I reached it" does (`flows.md`, flow 6). A not yet there is kept as a check-in and changes nothing else.
-2. **Moving a date later pushes the later dated milestones out** by the same number of days, capped at the deadline. Undated ones stay undated; moving earlier, or giving an undated milestone a date, moves nothing else (`flows.md`, decided Nov 10).
+2. *(Changed by [`milestone-order`](milestone-order.md): only `adjustMilestone` pushes; a plain edit never does.)* **Moving a date later pushes the later dated milestones out** by the same number of days, capped at the deadline. Undated ones stay undated; moving earlier, or giving an undated milestone a date, moves nothing else (`flows.md`, decided Nov 10).
 3. **A goal's deadline can't move before a milestone's date:** `updateGoal` answers 409, and the person moves the milestone first.
-4. **Move and adjust are `updateMilestone`.** Editing a "not yet" milestone makes it upcoming; editing a hit one keeps it hit. Keep is `keepMilestone`: from "not yet" it makes it upcoming, on an upcoming one it changes nothing, on a hit one it's a 409.
+4. *(Changed by [`milestone-order`](milestone-order.md): move and adjust are `adjustMilestone`; `updateMilestone` keeps the status.)* **Move and adjust are `updateMilestone`.** Editing a "not yet" milestone makes it upcoming; editing a hit one keeps it hit. Keep is `keepMilestone`: from "not yet" it makes it upcoming, on an upcoming one it changes nothing, on a hit one it's a 409.
 5. **Only Next can be checked in:** the first milestone that isn't hit, or the goal's own line once every milestone is hit. Anything else is a 409, as is a goal that is reached, ended or one-off. A paused goal can be checked in.
 6. **Progress** is the milestones hit, plus one once the goal is reached, out of the milestones plus one.
 7. **The check-in's day is the phone's today.** The same check-in sent twice is kept once.

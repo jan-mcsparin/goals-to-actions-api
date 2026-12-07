@@ -1,8 +1,8 @@
 -- migrate:up
 
--- A one-off goal's steps keep a hand order (spec `task-edit` 4). Empty for every other task, and
--- for a dropped step, which leaves the list. Unique among a goal's listed steps; a reorder clears
--- them first, so steps can trade places.
+-- A one-off goal's steps keep a hand order (spec `task-edit` 4). Empty for every other task. A
+-- dropped step leaves the list but keeps its number, which the unique index ignores. Unique among
+-- a goal's listed steps; a reorder clears them first, so steps can trade places.
 alter table tasks add column step_position integer check (step_position >= 1);
 
 create unique index tasks_step_position_unique on tasks (goal_id, step_position)

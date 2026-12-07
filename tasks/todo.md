@@ -7,4 +7,4 @@
 - [x] 4. Reorder's rule
 - [x] 5. The migration
 - [x] 6. Contract and docs (API and parent repo)
-- [ ] Checkpoint: full checks by a Sonnet agent; review, then the PRs
+- [x] Checkpoint: full checks by a Sonnet agent; review, then the PRs

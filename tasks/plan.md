@@ -1,50 +1,50 @@
-# Implementation Plan: Milestones in date order, undated ones placed by hand (#73)
+# Implementation Plan: Plan next week on any day (#76)
 
-Spec: [`specs/milestone-order.md`](../specs/milestone-order.md). Tasks: [`todo.md`](todo.md). (Plans for earlier specs are in git history.)
+Spec: [`specs/plan-next-week.md`](../specs/plan-next-week.md). Tasks: [`todo.md`](todo.md). (Plans for earlier specs are in git history.)
 
 ## Overview
 
-`position` becomes the timeline order: hit and not-yet milestones first, then the upcoming ones, with a dated one placed by its date when it's added or its date changes and an undated one where the person puts it. `updateMilestone` becomes a plain edit; the not-yet follow-up (Move, Adjust) moves to a new `adjustMilestone`. A data migration puts existing goals into that order once.
+Next week stops opening at 6 p.m. on Sunday. The person opens it with `planNextWeek` on any day; otherwise it opens when the week starts, or at the moment their new setting names. A target change reaches both open weeks. A wrap-up on any day once next week is open leaves the old week's remaining days usable: a task put there belongs to the new current week, and the week read covers those days.
 
-One PR in the API, branch `milestone-order`, "Part of #73" until the docs land, then "Closes #73". One data-only migration. A parent-repo PR for `flows.md` flow 6 and `data-model.md`. The front end's #115 follows, with the regenerated `openapi.json`.
+One PR in the API, branch `plan-next-week`, "Part of #76" until the docs land, then "Closes #76". One migration (three `users` columns). A parent-repo PR for ADR-009, `product-rules.md`, `flows.md`, `data-model.md` and the brief's status line. The front end's #118 follows, with the regenerated `openapi.json`.
 
 ## Architecture decisions
 
-- **The order is worked out in Python, written with the existing `SetMilestonePositions`.** It renumbers from an id list in one statement, and the position constraint is deferrable, so milestones can trade places. No new query.
-- **Two pure functions in `app/milestones/order.py`** (no database), so the rules are tested on their own:
-  - `placed_by_date(rows, placed_id) -> list[UUID]`: the goal's ids with `placed` taken out and put just before the first upcoming dated milestone with a later date, or last. Never before a hit or not-yet one.
-  - `reorder_allowed(rows, ids) -> bool`: hit and not-yet keep their positions, dated upcoming ones keep their order, undated upcoming ones stay after the last hit or not-yet one.
-  `rules.py` stays the writes; `order.py` is new because the two functions are the part worth testing apart, and `rules.py` is already long.
-- **`add`**: inserted last by `AddMilestone` (unchanged), then, when dated, re-placed with `placed_by_date`. A repeat finds the row and returns before either step, as now.
-- **`update`** (plain): line and date set, status untouched, nothing pushed (`UpdateMilestone` loses its status `case`, or a new query `EditMilestone` does it; the first, since `adjust` sets status itself). Re-placed only when the row is upcoming, the new date isn't empty and differs from the old.
-- **`adjust`**: today's `update` body (push, then line and date) plus `status = 'upcoming'`; 409 on a hit milestone. `MilestoneEdit` is its body. No re-placing.
-- **The migration** numbers each goal's milestones in SQL with window functions: hit and not-yet first by position; then the upcoming ones' slots, where the dated slots are refilled by the dated ones in `(target_date, position)` order. It runs `set constraints milestones_position_unique deferred` first. Down does nothing.
-- **No schema change,** so `schema.sql` and `app/db/` change only if `UpdateMilestone` does.
+- **One migration up front** adds `plan_next_week` (text, check, default `when_week_starts`), `next_week_opened_on date` and `wrapped_up_on date` to `users`, with their setters in `db/queries/users.sql`. Later tasks only use them.
+- **The opening moments are a pure table** in `app/turnover/due.py`: setting → `(days after Monday, time)` or none. `what_is_due` reads it; `OPENS_AT` goes. Tested on its own, as `test_due.py` does now.
+- **`open_ahead(connection, user_id, week, today)`** in `turnover/rules.py`: lock, 409 unless `week == current + 1`, `open_week` if not yet open, set `next_week_opened_on`. `catch_up`'s early opening sets the same column; a week opening as the current one doesn't.
+- **Existing tests that rely on Sunday-evening opening opt into `sundayEvening`** through a fixture (`sunday_opening`, setting the column on the fixed user), rather than each being rewritten to call `planNextWeek`. About 17 files; it keeps them testing the same thing, and that setting stays covered. New tests cover the default.
+- **Target changes:** `target_week` goes; `set_weekly_target` sets the row from the current week, removes the goal's rows dated after it (new query `RemoveLaterWeeklyTargets`, soft delete), then renames and trims in each week in play. `create` uses the current week too.
+- **Leftover days** are the days from `wrapped_up_on` through the old Sunday while the current week's Monday is after them. One pure helper in `app/weeks.py`, `leftover_days(current, wrapped_up_on)`, used by `day_allowed`/`check_day` and the week read. `wrap_up` sets `wrapped_up_on` only when it runs before the week's Sunday ends (Sunday-night wrap-ups get it too: their Sunday is a leftover day, which is decision 2a's point).
+- **The planner is untouched**; `place` already keeps to Monday–Sunday. A test pins it.
 
 ## Tasks
 
-1. **The order functions.** `app/milestones/order.py` with `placed_by_date` and `reorder_allowed`; `tests/test_milestone_order.py` on rows built in memory: an empty upcoming part, ties, Jan 1 / *undated* / Mar 1 + Feb 1, a not-yet Next with an earlier-dated upcoming one, each refusal the spec lists, the current order allowed. (S)
-2. **Add sorts a dated milestone in.** `rules.add` re-places after the insert. Tests in `test_milestones.py`: added out of date order, read back in date order; undated last; the Feb 1 case; never before a not-yet one; the same add twice unchanged. (S)
-3. **A plain `updateMilestone` and a new `adjustMilestone`.** `rules.update` as above; `rules.adjust` and `POST /milestones/{id}/adjust` (`adjust_milestone`, `NOT_FOUND | NOT_ALLOWED`, audit action "adjust milestone"). The existing push and not-yet tests move to `adjust`; new ones for `update`: re-sorts an upcoming one and no other, a line-only edit and a cleared date move nothing, a not-yet one stays not yet and Next, a hit one stays put, nothing pushed. `adjust`: 409 on hit, 404 for another user's, twice is one change. A case in `test_repeats.py`, a line in `test_user_lock.py`. (M)
-4. **Reorder's rule.** `rules.reorder` checks `reorder_allowed` (409 "Only a milestone with no date can be moved."). Tests: an undated one moved first among the upcoming ones becomes Next and can be checked in; moving a dated one, passing a hit or not-yet one, refused; the current order accepted. The existing reorder test is rewritten with undated milestones. (S)
-5. **The migration.** `db/migrations/<timestamp>_milestones_in_date_order.sql`; `bin/dbmate up`, `bin/dbmate --test up`. Test (in the style of `test_milestones_table.py`): rows put out of order by hand, the migration's `update` run again, read back in order with undated ones in their slots and hit ones first. If running the up block from a test is awkward, the numbering goes in a named query the migration repeats, and the test calls the query. (S)
-6. **Contract and docs.** `uv run python -m app.openapi`; route and model descriptions. `specs/milestone-order.md` status (built, with anything changed under "As built"), notes under `milestones-check-ins` settled 2 and 4, `specs/README.md` row 21 (built). Parent repo (own branch and PR): `flows.md` flow 6 (the order; a plain edit pushes nothing, Move and Adjust do), `data-model.md` (milestones: what `position` means), the brief's status line. (S)
+1. **The three `users` columns.** Migration, `bin/dbmate up`, `bin/dbmate --test up`, queries `SetPlanNextWeek`, `SetNextWeekOpenedOn`, `SetWrappedUpOn`, `RemoveLaterWeeklyTargets`; `sqlc generate`. Test in `test_users_table.py`: defaults, the check refuses another value. (S)
+2. **`planNextWeek`.** `open_ahead`, `POST /weeks/{week}/open` (`plan_next_week`, `NOT_ALLOWED`, audit "plan next week"), `Week.plannedOn`. Tests in a new `tests/test_plan_next_week.py`: Tuesday opening holds next week's recurring work, this week unchanged; twice returns the same; this week and the week after next are 409; `plannedOn` is Tuesday on next week only. Cases in `test_repeats.py`, `test_user_lock.py`. (M)
+3. **The setting, read and set.** `Settings.planNextWeek`, `PUT /settings/plan-next-week` (`choose_plan_next_week`), `rules.set_plan_next_week` writing only on change. Tests in `test_settings.py`; a case in `test_repeats.py`. (S)
+4. **Opening follows the setting.** The table in `due.py`; `what_is_due` takes it; `OPENS_AT` goes; `catch_up` sets `next_week_opened_on` for an early opening. The `sunday_opening` fixture, and the existing Sunday-evening tests use it. Tests: default opens nothing Sunday 7 p.m., opens Monday; each setting opens at its moment and not a minute before (Friday 6 p.m., Saturday 7 a.m., Sunday 6 p.m.); set earlier after its moment, the next request opens it. (M–L by test churn, small in code)
+5. **A target change reaches both weeks.** As above. Tests in `test_goal_sessions.py` / `test_session_names.py`: with next week open from Tuesday, raised and lowered targets trim, fill and rename both weeks; a next-week row from a Sunday-evening change is gone; the response's count is this week's. Existing tests that expected "from next week once open" are changed to the new rule. (M)
+6. **Both weeks stay in step.** Tests only, unless one fails: with next week opened on Tuesday, a new goal, a new and an edited recurring item, a pause and a resume act on both weeks; a hand-placed task in next week stays. (S)
+7. **Placing on leftover days.** `wrap_up` sets `wrapped_up_on`; `leftover_days`; `day_allowed` and `check_day` accept them for a current-week row. Tests in `test_wrap_up.py`: Thursday wrap-up, a task placed on Friday gets a new-week row with Friday's day and counts for the new week; Wednesday refused; a new recurring item isn't placed on Friday; Monday's catch-up does nothing; `planNextWeek` opens the week after. The test that a task added to today goes to the bank is changed: "On today" now lands on today. (M)
+8. **The week read covers leftover days.** `day_marks` starts at the first leftover day; check-ins, deadlines and quitting days on those days come with the current week. Tests in `test_week_read.py` (Friday check-in and quitting day, ticked task on Thursday read back on Saturday) and `test_any_week.py` (the closed week's read unchanged). (M)
+9. **Contract and docs.** `uv run python -m app.openapi`; descriptions (`nextWeekOpen`, `days`, `wrapUpWeek`, `setWeeklyTarget`). `specs/plan-next-week.md` status and As built, `week-turnover.md` and `planner.md` As built notes, `specs/README.md` row 20, `CLAUDE.md` (`weeks.py` line: `target_week` gone, `leftover_days`). Parent repo (own branch and PR): ADR-009 revisited section accepted, `product-rules.md` rules 1 and 5, `flows.md` "The week", `data-model.md` (`users`, the row-day exception), the brief's status line. (S)
 
 ## Checkpoints
 
 - After each task: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`, the touched tests.
-- After task 3: the whole milestone suite (`test_milestones.py`, `test_delete_milestone.py`, `test_repeats.py`, `test_user_lock.py`), since the old `update` behaviour moves.
-- After task 6: the full suite by a Sonnet agent; then review and the PRs. Then the front end's #115 is planned against the new `openapi.json`.
+- After task 4: the full suite, since the default opening changes under every test that crosses a Sunday.
+- After task 8: the full suite by a Sonnet agent; then review and the PRs. Then the front end's #118 is planned against the new `openapi.json`.
 
 ## Risks
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| The front end's not-yet card sends Move and Adjust as `updateMilestone` until #115 ships, so the card stays until Keep | Low (settled: accepted) | #115 next; say so in the PR |
-| The migration renumbers with the unique constraint checked per row | Med | `set constraints ... deferred` in the migration; tested |
-| Legacy hand order put an upcoming milestone before a hit one | Low | The migration's first rule puts hit and not-yet ones first |
-| Other reads rely on `position` meaning "added order" (week read's milestone dates, "Milestone 2 of 6") | Low | They read it as timeline order, which is what they show; checked in task 3's suite run |
+| Many tests assume Sunday-evening opening | Med | The `sunday_opening` fixture; full suite after task 4 |
+| A row's day before its week's Monday breaks a read that assumes days fall in their week (fullness by day, Coming up, any-week, `nextUp`) | Med | `leftover_days` in one place; reads checked in task 8's tests and the full suite |
+| The founder's account switches from Sunday-evening opening to "when the week starts" on deploy | Low | It's the agreed default; the setting brings Sunday back |
+| A queued plan edit from before a wrap-up names a leftover day in the old week | Low | Unchanged: the old week is closed, so it's a 409 and the phone drops it |
 
 ## Open questions
 
-None. One small call made here, for your OK: the order functions go in a new `app/milestones/order.py` rather than in `rules.py`.
+None. Two small calls for your OK: existing Sunday tests opt into `sundayEvening` via a fixture instead of being rewritten, and a Sunday-night wrap-up also sets `wrapped_up_on`, so the rest of that Sunday can take tasks.

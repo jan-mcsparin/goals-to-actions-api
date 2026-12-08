@@ -376,7 +376,7 @@ CREATE TABLE public.task_weeks (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
-    CONSTRAINT task_weeks_day_in_week CHECK (((planned_day >= week) AND (planned_day <= (week + 6)))),
+    CONSTRAINT task_weeks_day_in_week CHECK (((planned_day >= (week - 7)) AND (planned_day <= (week + 6)))),
     CONSTRAINT task_weeks_outcome_check CHECK ((outcome = ANY (ARRAY['done'::text, 'rolled_over'::text, 'lapsed'::text, 'dropped'::text, 'set_aside'::text]))),
     CONSTRAINT task_weeks_placed_on_a_day CHECK (((NOT placed_by_hand) OR (planned_day IS NOT NULL))),
     CONSTRAINT task_weeks_week_is_monday CHECK ((EXTRACT(isodow FROM week) = (1)::numeric))
@@ -1234,4 +1234,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261205000000'),
     ('20261205000100'),
     ('20261207000000'),
-    ('20261207100000');
+    ('20261207100000'),
+    ('20261207100100');

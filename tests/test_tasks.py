@@ -292,10 +292,10 @@ SUNDAY = date(2026, 11, 22)
 AFTER_WRAP_UP = OpenWeeks(current=date(2026, 11, 23), next_open=False)
 
 
-def test_today_before_the_current_week_puts_a_task_for_today_in_the_bank() -> None:
+def test_today_before_the_current_week_puts_a_task_for_today_on_today_in_that_week() -> None:
     new = NewTask(title="Pack", day=SUNDAY)
 
-    assert landing(new, None, SUNDAY, AFTER_WRAP_UP) == Landing(date(2026, 11, 23))
+    assert landing(new, None, SUNDAY, AFTER_WRAP_UP) == Landing(date(2026, 11, 23), SUNDAY)
 
 
 def test_today_before_the_current_week_still_allows_its_days() -> None:
@@ -314,8 +314,16 @@ def test_a_day_in_a_week_not_open_yet_is_placed_there() -> None:
     )
 
 
-def test_a_day_in_a_week_a_wrap_up_closed_puts_the_task_in_the_current_bank() -> None:
-    new = NewTask(title="Pack", day=date(2026, 11, 23) - timedelta(days=1))
+def test_a_leftover_day_a_wrap_up_closed_is_placed_in_the_current_week() -> None:
+    new = NewTask(title="Pack", day=SUNDAY)
+
+    assert landing(new, None, date(2026, 11, 21), AFTER_WRAP_UP) == Landing(
+        date(2026, 11, 23), SUNDAY
+    )
+
+
+def test_a_day_before_today_puts_the_task_in_the_current_bank() -> None:
+    new = NewTask(title="Pack", day=date(2026, 11, 20))
 
     assert landing(new, None, date(2026, 11, 21), AFTER_WRAP_UP) == Landing(date(2026, 11, 23))
 

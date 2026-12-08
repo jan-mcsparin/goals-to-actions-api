@@ -92,8 +92,8 @@ def landing(new: NewTask, goal_type: str | None, today: date, weeks: OpenWeeks) 
     """Where a task added by hand goes. None: it waits with no row, on the upcoming list or
     as a one-off goal's step."""
     if new.day is not None:
-        if day_allowed(new.day, today, weeks):
-            return Landing(week_of(new.day), new.day)
+        if day_allowed(new.day, today):
+            return Landing(weeks.week_for(new.day), new.day)
         return Landing(weeks.current)
     if new.due_date is not None:
         due_week = week_of(new.due_date)
@@ -103,11 +103,12 @@ def landing(new: NewTask, goal_type: str | None, today: date, weeks: OpenWeeks) 
     return None if goal_type == "one_off" else Landing(weeks.current)
 
 
-def day_allowed(day: date, today: date, weeks: OpenWeeks) -> bool:
+def day_allowed(day: date, today: date) -> bool:
     """A task can go on a day from today on, in the current week or a later one, opened or
     not (spec `on-a-day`). When today is before the current week (after a wrap-up, or a
-    flight west), that leaves today out."""
-    return day >= today and week_of(day) >= weeks.current
+    flight west), today and the rest of its week belong to the current week
+    (`OpenWeeks.week_for`)."""
+    return day >= today
 
 
 def add_row(
@@ -173,14 +174,14 @@ def check_off(
         set_outcome(connection, user_id, rows[-1], "done")
     elif task.state == "open":
         row = in_play(rows)
-        if (
-            row is not None
-            and row.week
-            > open_weeks(today, owner.planned_through_week, owner.closed_through_week).current
-        ):
+        weeks = open_weeks(today, owner.planned_through_week, owner.closed_through_week)
+        if row is not None and row.week > weeks.current:
             raise NotAllowed("Next week's tasks can't be checked off until it starts.")
         if row is None:
-            mark_done_without_a_row_in_play(connection, user_id, task_id, rows, done.completed_on)
+            week = weeks.week_for(done.completed_on)
+            mark_done_without_a_row_in_play(
+                connection, user_id, task_id, rows, done.completed_on, week
+            )
         else:
             set_outcome(connection, user_id, row, "done")
     tasks.Querier(connection).set_task_done(
@@ -195,12 +196,16 @@ def check_off(
 
 
 def mark_done_without_a_row_in_play(
-    connection: Connection, user_id: UUID, task_id: UUID, rows: list[TaskWeek], day: date
+    connection: Connection,
+    user_id: UUID,
+    task_id: UUID,
+    rows: list[TaskWeek],
+    day: date,
+    week: date,
 ) -> None:
-    """A waiting step checked off from the goal's page gets a done row on that day, in that
-    day's week. A set-aside task whose latest row is in a later week is done on that row, so
-    a done task's last row is always done."""
-    week = week_of(day)
+    """A waiting step checked off from the goal's page gets a done row on that day, in the
+    day's week (`OpenWeeks.week_for`). A set-aside task whose latest row is in a later week
+    is done on that row, so a done task's last row is always done."""
     if rows and rows[-1].week > week:
         set_outcome(connection, user_id, rows[-1], "done")
         return
@@ -313,7 +318,7 @@ def place(
         place_waiting(connection, user_id, task_id, rows, placing.day, today, weeks)
         return
     row = row_in_week(connection, user_id, task_id, placing.week)
-    if week_of(placing.day) == row.week:
+    if weeks.week_for(placing.day) == row.week:
         check_day(placing.day, row.week, today, weeks)
         set_row(connection, user_id, row, day=placing.day, placed_by_hand=True, outcome=None)
     else:
@@ -335,9 +340,9 @@ def place_waiting(
     task = get(connection, user_id, task_id)
     if task.state != "open" or task.origin != "by_hand":
         raise NotAllowed("The task isn't in play.")
-    if not day_allowed(day, today, weeks):
+    if not day_allowed(day, today):
         raise NotAllowed("A task goes on a day from today on.")
-    week = week_of(day)
+    week = weeks.week_for(day)
     if any(row.week == week for row in rows):
         raise NotAllowed("The task already has a row in that week.")
     active = work_is_active(connection, user_id, task)
@@ -371,9 +376,9 @@ def move_to_week(
     rolls over (spec `on-a-day`, decisions 1, 3 and 4)."""
     if get(connection, user_id, task_id).origin != "by_hand":
         raise NotAllowed("A goal session or a recurring task stays in its own week.")
-    if not day_allowed(day, today, weeks):
+    if not day_allowed(day, today):
         raise NotAllowed("A task goes on a day from today on.")
-    week = week_of(day)
+    week = weeks.week_for(day)
     rows = task_weeks.Querier(connection).list_task_weeks(task_id=task_id, user_id=user_id)
     if any(other.week == week for other in rows):
         raise NotAllowed("The task already has a row in that week.")
@@ -447,7 +452,7 @@ def keep_on_its_day(
 
 
 def check_day(day: date, week: date, today: date, weeks: OpenWeeks) -> None:
-    if week_of(day) != week or not day_allowed(day, today, weeks):
+    if weeks.week_for(day) != week or not day_allowed(day, today):
         raise NotAllowed("A task goes on a day from today on, in its own week.")
 
 

@@ -38,6 +38,12 @@ class OpenWeeks:
         """The weeks Coming up shows: the 12 after the current one (spec `coming-up`)."""
         return [self.next + timedelta(weeks=n) for n in range(COMING_UP_WEEKS)]
 
+    def week_for(self, day: date) -> date:
+        """The week a row on `day` is in: the day's own, or the current week for a day left
+        over from a week closed early, as after a wrap-up on Thursday (spec `plan-next-week`,
+        decision 2a)."""
+        return max(week_of(day), self.current)
+
     def __contains__(self, week: object) -> bool:
         return week == self.current or (self.next_open and week == self.next)
 

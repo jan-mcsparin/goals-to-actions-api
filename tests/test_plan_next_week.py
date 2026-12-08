@@ -15,6 +15,7 @@ from tests.conftest import FixedClock
 from tests.test_goals import ZONE, create_goal, lifting
 from tests.test_item_edits import edit
 from tests.test_recurring_items import create, item
+from tests.test_task_moves import place
 
 WEEK = date(2026, 11, 16)
 NEXT_WEEK = date(2026, 11, 23)
@@ -304,3 +305,103 @@ def test_a_task_placed_by_hand_in_next_week_stays_on_its_day(plan_client: TestCl
 
     tasks = {task["id"]: task for task in read(plan_client, NEXT_WEEK)["tasks"]}
     assert tasks[added["id"]]["plannedDay"] == "2026-11-24"
+
+
+# A wrap-up on Thursday: the old week's Thursday to Sunday belong to the new current week
+# (decision 2a).
+THURSDAY_NOON = datetime(2026, 11, 19, 19, 0, tzinfo=UTC)
+SATURDAY = "2026-11-21"
+
+
+@pytest.fixture
+def wrapped_up_thursday(plan_client: TestClient, fixed_clock: FixedClock) -> TestClient:
+    fixed_clock.instant = THURSDAY_NOON
+    plan_next_week(plan_client)
+    response = plan_client.post(f"/api/weeks/{WEEK}/wrap-up")
+    assert response.status_code == 200, response.text
+    return plan_client
+
+
+def add_task(client: TestClient, **body: Any) -> Any:
+    response = client.put(f"/api/tasks/{uuid4()}", json={"title": "Call the dentist"} | body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_a_task_put_on_a_leftover_day_is_in_the_new_week(wrapped_up_thursday: TestClient) -> None:
+    task = add_task(wrapped_up_thursday, day=SATURDAY)
+
+    assert (task["week"], task["plannedDay"]) == (NEXT_WEEK.isoformat(), SATURDAY)
+    listed = [row["id"] for row in read(wrapped_up_thursday, NEXT_WEEK)["tasks"]]
+    assert task["id"] in listed
+
+
+def test_a_bank_task_can_be_placed_on_a_leftover_day_and_not_before_today(
+    wrapped_up_thursday: TestClient,
+) -> None:
+    task = add_task(wrapped_up_thursday)
+    assert task["week"] == NEXT_WEEK.isoformat()
+
+    yesterday = place(wrapped_up_thursday, task["id"], date(2026, 11, 18), NEXT_WEEK)
+    assert yesterday.status_code == 409
+
+    friday = place(wrapped_up_thursday, task["id"], date(2026, 11, 20), NEXT_WEEK)
+    assert friday.status_code == 200, friday.text
+    assert (friday.json()["week"], friday.json()["plannedDay"]) == (
+        NEXT_WEEK.isoformat(),
+        "2026-11-20",
+    )
+
+
+def test_a_task_done_on_a_leftover_day_counts_for_the_new_week(
+    wrapped_up_thursday: TestClient,
+) -> None:
+    task = add_task(wrapped_up_thursday, day="2026-11-19")
+
+    done = wrapped_up_thursday.post(
+        f"/api/tasks/{task['id']}/check-off",
+        json={"completedAt": "2026-11-19T19:30:00Z", "completedOn": "2026-11-19"},
+    )
+
+    assert done.status_code == 200, done.text
+    assert (done.json()["week"], done.json()["state"]) == (NEXT_WEEK.isoformat(), "done")
+
+
+def test_new_recurring_work_is_not_placed_on_a_leftover_day(
+    wrapped_up_thursday: TestClient,
+) -> None:
+    create(wrapped_up_thursday, weekly("Water the plants", "friday"))
+    create(
+        wrapped_up_thursday,
+        item(
+            name="Stretch",
+            schedule={"kind": "flexible", "times": 6, "period": "week"},
+            startsOn="2026-11-19",
+        ),
+    )
+
+    days = [day for day in item_days(wrapped_up_thursday, NEXT_WEEK) if day is not None]
+    assert days
+    assert all(day >= NEXT_WEEK.isoformat() for day in days)
+
+
+def test_on_the_new_monday_nothing_reopens(
+    wrapped_up_thursday: TestClient, fixed_clock: FixedClock
+) -> None:
+    add_task(wrapped_up_thursday, day=SATURDAY)
+    before = read(wrapped_up_thursday, NEXT_WEEK)["tasks"]
+
+    fixed_clock.instant = MONDAY_MORNING
+
+    assert read(wrapped_up_thursday, NEXT_WEEK)["tasks"] == before
+
+
+def test_after_a_thursday_wrap_up_the_week_after_can_be_planned(
+    wrapped_up_thursday: TestClient,
+) -> None:
+    assert plan_next_week(wrapped_up_thursday).status_code == 409
+
+    response = plan_next_week(wrapped_up_thursday, date(2026, 11, 30))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["plannedOn"] == "2026-11-19"

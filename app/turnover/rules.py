@@ -133,6 +133,8 @@ def wrap_up(connection: Connection, user_id: UUID, week: date, today: date) -> d
         raise NotAllowed("A week can be wrapped up once next week is open.")
     close_weeks(connection, user_id, week, weeks.next, owner.closed_through_week)
     mark_closed(connection, user_id, week)
+    # The rest of the closed week now belongs to the new current week (spec `plan-next-week`).
+    users.Querier(connection).set_wrapped_up_on(id=user_id, wrapped_up_on=today)
     return weeks.next
 
 

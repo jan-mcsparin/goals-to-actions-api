@@ -53,7 +53,7 @@ def test_a_task_is_in_play_one_week_and_closed_in_others(database: Database) -> 
     [
         ({"week": "2026-11-17"}, "task_weeks_week_is_monday"),
         ({"planned_day": "2026-11-23"}, "task_weeks_day_in_week"),
-        ({"planned_day": "2026-11-15"}, "task_weeks_day_in_week"),
+        ({"planned_day": "2026-11-08"}, "task_weeks_day_in_week"),
         ({"placed_by_hand": True}, "task_weeks_placed_on_a_day"),
         ({"outcome": "skipped"}, "task_weeks_outcome_check"),
     ],
@@ -63,6 +63,12 @@ def test_the_database_refuses_a_row_that_breaks_a_rule(
 ) -> None:
     with pytest.raises(IntegrityError, match=constraint):
         add_row(database, add_task(database), **columns)
+
+
+def test_a_row_can_reach_back_over_the_week_before(database: Database) -> None:
+    """After a wrap-up the old week's remaining days belong to the new week (spec
+    `plan-next-week`, decision 2a): as early as that week's Monday."""
+    add_row(database, add_task(database), planned_day="2026-11-09", placed_by_hand=True)
 
 
 def test_a_task_has_one_row_per_week(database: Database) -> None:

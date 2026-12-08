@@ -2680,17 +2680,17 @@
             "type": "integer"
           },
           "goalSessions": {
-            "description": "Tasks a goal's weekly target made.",
+            "description": "Goal work: tasks a goal's weekly target made, and tasks a recurring item under an aspiration made.",
             "title": "Goalsessions",
             "type": "integer"
           },
           "goals": {
-            "description": "How many goals the goal sessions are for.",
+            "description": "How many goals the weekly-target tasks are for. A recurring item's aspiration isn't counted.",
             "title": "Goals",
             "type": "integer"
           },
           "upkeep": {
-            "description": "Tasks a recurring item made.",
+            "description": "Tasks a recurring item under no aspiration made.",
             "title": "Upkeep",
             "type": "integer"
           }

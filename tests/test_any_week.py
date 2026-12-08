@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Connection, text
 
 from tests.conftest import FixedClock
+from tests.test_aspirations import create as create_aspiration
 from tests.test_check_off import check_off
 from tests.test_goals import ZONE, create_goal, lifting
 from tests.test_recurring_items import BATHROOM, LAUNDRY, item
@@ -303,6 +304,43 @@ def test_once_opened_a_week_counts_what_was_expected(
 
     assert week["status"] == "open"
     assert week["counts"] == EXPECTED
+
+
+# A recurring item under an aspiration is goal work; with none, upkeep (product rule 11)
+
+
+def items_under_and_not(client: TestClient) -> None:
+    """Stretching on Thursdays under Be fit; the trash on Fridays under nothing."""
+    fit = create_aspiration(client, "Be fit")
+    stretch = {"kind": "weekly", "weekday": "thursday"}
+    create_item(client, item(name="Stretch", schedule=stretch, aspirationId=fit["id"]))
+    create_item(client, item(schedule={"kind": "weekly", "weekday": "friday"}))
+
+
+GOAL_WORK_AND_UPKEEP = {"goalSessions": 1, "goals": 0, "upkeep": 1, "added": 0}
+
+
+def test_an_item_under_an_aspiration_counts_as_goal_work(tasks_client: TestClient) -> None:
+    items_under_and_not(tasks_client)
+
+    week = get_week(tasks_client, THIS_WEEK)
+
+    assert week["counts"] == GOAL_WORK_AND_UPKEEP
+    by_day = day_counts(week)
+    assert by_day["2026-11-19"] == zero(goalSessions=1)
+    assert by_day["2026-11-20"] == zero(upkeep=1)
+
+
+def test_a_later_week_expects_an_item_under_an_aspiration_as_goal_work(
+    tasks_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    items_under_and_not(tasks_client)
+
+    assert get_week(tasks_client, LATER)["counts"] == GOAL_WORK_AND_UPKEEP
+    for sunday in (date(2026, 11, 22), date(2026, 11, 29), date(2026, 12, 6)):
+        fixed_clock.instant = at(sunday, 19)
+        get_week(tasks_client, LATER)
+    assert get_week(tasks_client, LATER)["counts"] == GOAL_WORK_AND_UPKEEP
 
 
 # Fixed-day occurrences, check-ins and deadlines

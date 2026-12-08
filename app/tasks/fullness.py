@@ -1,10 +1,12 @@
-"""How full a week is (product rule 11): its tasks counted by origin. Actual for a week that
-has opened, from the tasks the week read returns; expected for one that hasn't, from the
-rules opening uses, with nothing guessed about placement (spec `any-week`)."""
+"""How full a week is (product rule 11): its tasks counted by origin, a recurring item's under
+an aspiration as goal work and under none as upkeep. Actual for a week that has opened, from the
+tasks the week read returns; expected for one that hasn't, from the rules opening uses, with
+nothing guessed about placement (spec `any-week`)."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import Connection
@@ -16,16 +18,27 @@ from app.turnover.due import expected_item_tasks, expected_sessions
 from app.turnover.endings import schedule_of
 from app.turnover.rules import active_goals
 
+Bucket = Literal["goal_work", "upkeep", "added"]
+
+
+def bucket(row: ListWeekTasksRow) -> Bucket:
+    """Goal work: a goal's sessions, and a recurring item's task under an aspiration."""
+    if row.origin == "weekly_target":
+        return "goal_work"
+    if row.origin == "recurring_item":
+        return "goal_work" if row.aspiration_id is not None else "upkeep"
+    return "added"
+
 
 def actual(rows: Iterable[ListWeekTasksRow]) -> WeekCounts:
     """Every task the read returns: in play, done, rolled over or lapsed, the bank included."""
     rows = list(rows)
-    sessions = [row for row in rows if row.origin == "weekly_target"]
+    buckets = [bucket(row) for row in rows]
     return WeekCounts(
-        goal_sessions=len(sessions),
-        goals=len({row.goal_id for row in sessions}),
-        upkeep=sum(row.origin == "recurring_item" for row in rows),
-        added=sum(row.origin == "by_hand" for row in rows),
+        goal_sessions=buckets.count("goal_work"),
+        goals=len({row.goal_id for row in rows if row.origin == "weekly_target"}),
+        upkeep=buckets.count("upkeep"),
+        added=buckets.count("added"),
     )
 
 
@@ -36,12 +49,13 @@ def by_day(rows: Iterable[ListWeekTasksRow]) -> dict[date, DayCounts]:
         if row.planned_day is None:
             continue
         counts = days.setdefault(row.planned_day, DayCounts(goal_sessions=0, upkeep=0, added=0))
-        if row.origin == "weekly_target":
-            counts.goal_sessions += 1
-        elif row.origin == "recurring_item":
-            counts.upkeep += 1
-        else:
-            counts.added += 1
+        match bucket(row):
+            case "goal_work":
+                counts.goal_sessions += 1
+            case "upkeep":
+                counts.upkeep += 1
+            case "added":
+                counts.added += 1
     return days
 
 
@@ -79,15 +93,20 @@ def expected(connection: Connection, user_id: UUID, week: date) -> WeekCounts:
 
 def expected_counts(week: date, expecting: Expecting) -> WeekCounts:
     """What opening the week would bring: each active building goal's sessions, each item's
-    tasks that are on, and the open tasks added by hand pinned in it or due in it with no row."""
+    tasks that are on (goal work under an aspiration, upkeep under none), and the open tasks
+    added by hand pinned in it or due in it with no row."""
     sessions = {
         goal.id: expected_sessions(count, week, goal.start_date) for goal, count in expecting.goals
     }
+    item_tasks = [
+        (item, expected_item_tasks(schedule_of(item), week))
+        for item in expecting.items
+        if item.active
+    ]
     return WeekCounts(
-        goal_sessions=sum(sessions.values()),
+        goal_sessions=sum(sessions.values())
+        + sum(count for item, count in item_tasks if item.aspiration_id is not None),
         goals=sum(count > 0 for count in sessions.values()),
-        upkeep=sum(
-            expected_item_tasks(schedule_of(item), week) for item in expecting.items if item.active
-        ),
+        upkeep=sum(count for item, count in item_tasks if item.aspiration_id is None),
         added=sum(row.week == week for row in expecting.hand),
     )

@@ -64,7 +64,7 @@ A past week nobody opened is `closed` with no rows (its pinned rows carried over
 
 ## Counts
 
-Tasks are counted by origin: `weekly_target` is goal sessions, `recurring_item` is upkeep (with or without an aspiration), `by_hand` is added (a one-off goal's steps included). `goals` is how many goals the goal sessions are for. Amount targets count their sessions, as every target has a number of sessions.
+Tasks are counted by origin: `weekly_target` is goal sessions, and with it a `recurring_item` under an aspiration, as goal work (#74); a `recurring_item` under none is upkeep; `by_hand` is added (a one-off goal's steps included). `goals` is how many goals the weekly-target tasks are for: an item's aspiration isn't a goal. Amount targets count their sessions, as every target has a number of sessions.
 
 **Actual** (`closed`, `open`): every task the read returns (in play, done, rolled over, lapsed), so the counts, the list and the full-day mark agree. A task that rolled over counts in both weeks it was in. Day counts are the same tasks, by planned day; the bank counts towards the week only.
 

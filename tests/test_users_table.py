@@ -53,3 +53,24 @@ def test_a_name_outside_the_rule_is_refused(database: Database) -> None:
     with pytest.raises(IntegrityError, match="users_name_check"):
         with database.transaction(FIXED_USER_ID, "add user") as tx:
             tx.execute(text("insert into users (id, name) values (:id, 'A B')"), {"id": uuid4()})
+
+
+def test_a_new_user_plans_next_week_when_it_starts_and_has_no_early_days(
+    connection: Connection,
+) -> None:
+    user_id = uuid4()
+    connection.execute(text("insert into users (id) values (:id)"), {"id": user_id})
+    row = connection.execute(
+        text("select plan_next_week, next_week_opened_on, wrapped_up_on from users where id = :id"),
+        {"id": user_id},
+    ).one()
+    assert tuple(row) == ("when_week_starts", None, None)
+
+
+def test_a_plan_next_week_outside_the_four_is_refused(database: Database) -> None:
+    with pytest.raises(IntegrityError, match="users_plan_next_week_check"):
+        with database.transaction(FIXED_USER_ID, "set plan next week") as tx:
+            tx.execute(
+                text("update users set plan_next_week = 'thursday_noon' where id = :id"),
+                {"id": FIXED_USER_ID},
+            )

@@ -36,6 +36,11 @@ where goal_id = $1 and user_id = $2 and effective_from <= $3 and deleted_at is n
 order by effective_from desc
 limit 1;
 
+-- A target set for a week replaces any set for a later one (spec `plan-next-week`, 6).
+-- name: RemoveLaterWeeklyTargets :exec
+update weekly_targets set deleted_at = now()
+where goal_id = $1 and user_id = $2 and effective_from > $3 and deleted_at is null;
+
 -- name: DeleteGoalWeeklyTargets :exec
 update weekly_targets set deleted_at = now()
 where goal_id = $1 and user_id = $2 and deleted_at is null;

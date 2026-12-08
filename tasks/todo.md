@@ -12,4 +12,4 @@ Each task: failing test first, then the change; one commit. API: ruff, ruff form
 - [x] 7. Front end: the form and edit sheet (Every week · Every month, day toggles, 1st–31st)
 - [x] 8. Docs: data model, flow 3, screens README, checks 04, the brief's Built line
 - [x] Checkpoint 2: both repos' checks, and a live check on the real API by a Sonnet agent
-- [ ] Review, then the PRs (merged together)
+- [x] Review, then the PRs (merged together)

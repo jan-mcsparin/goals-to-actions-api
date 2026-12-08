@@ -23,11 +23,11 @@ Bucket = Literal["goal_work", "upkeep", "added"]
 
 def bucket(row: ListWeekTasksRow) -> Bucket:
     """Goal work: a goal's sessions, and a recurring item's task under an aspiration."""
-    if row.origin == "weekly_target" or (
-        row.origin == "recurring_item" and row.aspiration_id is not None
-    ):
+    if row.origin == "weekly_target":
         return "goal_work"
-    return "upkeep" if row.origin == "recurring_item" else "added"
+    if row.origin == "recurring_item":
+        return "goal_work" if row.aspiration_id is not None else "upkeep"
+    return "added"
 
 
 def actual(rows: Iterable[ListWeekTasksRow]) -> WeekCounts:

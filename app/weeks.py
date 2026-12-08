@@ -19,6 +19,15 @@ def current_week(today: date, closed_through_week: date | None) -> date:
     return this_week
 
 
+def leftover_from(week: date, wrapped_up_on: date | None) -> date | None:
+    """The first of the days a wrap-up left before `week`'s Monday, which belong to `week`
+    (spec `plan-next-week`, decision 2a): the wrap-up day, when it was in the week before.
+    None otherwise."""
+    if wrapped_up_on is not None and week - timedelta(weeks=1) <= wrapped_up_on < week:
+        return wrapped_up_on
+    return None
+
+
 COMING_UP_WEEKS = 12
 
 

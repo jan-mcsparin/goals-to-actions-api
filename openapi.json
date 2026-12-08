@@ -2531,7 +2531,7 @@
         "description": "The plan read (ADR-010). The phone keeps it and draws Today, any day and the bank\nfrom it.",
         "properties": {
           "checkIns": {
-            "description": "Milestones dated in the week that aren't hit yet, under active goals, by day. Never counted.",
+            "description": "Milestones dated in the week's days (`days`) that aren't hit yet, under active goals, by day. Never counted.",
             "items": {
               "$ref": "#/components/schemas/CheckInDate"
             },
@@ -2542,7 +2542,7 @@
             "$ref": "#/components/schemas/WeekCounts"
           },
           "days": {
-            "description": "Monday to Sunday, each with the full-day mark.",
+            "description": "Monday to Sunday, each with the full-day mark. After a wrap-up before Sunday, the next week starts earlier: the old week's remaining days, from the wrap-up day, belong to it, and a task put on one is in this week.",
             "items": {
               "$ref": "#/components/schemas/DayMark"
             },
@@ -2550,7 +2550,7 @@
             "type": "array"
           },
           "deadlines": {
-            "description": "Active goals whose deadline falls in the week, by day. Never counted.",
+            "description": "Active goals whose deadline falls in the week's days (`days`), by day. Never counted.",
             "items": {
               "$ref": "#/components/schemas/GoalDeadline"
             },
@@ -2594,7 +2594,7 @@
             "description": "The current week's read only: the next open task added by hand set to a day, or else due, after today and through Coming up's last week. Earliest by its day, then time. Empty in every other week's read, and when there's none."
           },
           "nextWeekOpen": {
-            "description": "Next week has been opened (from Sunday evening).",
+            "description": "Next week has been opened: by the person, or at the time they chose.",
             "title": "Nextweekopen",
             "type": "boolean"
           },
@@ -2620,7 +2620,7 @@
             "title": "Plannedon"
           },
           "quittingGoals": {
-            "description": "Every active quitting goal started by the week's end, with its days.",
+            "description": "Every active quitting goal started by the week's end, with its days (from the first of `days`).",
             "items": {
               "$ref": "#/components/schemas/WeekQuitGoal"
             },

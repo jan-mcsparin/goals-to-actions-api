@@ -12,8 +12,9 @@ from sqlalchemy import Connection, text
 
 from app.config import FIXED_USER_ID
 from tests.conftest import FixedClock
-from tests.test_goals import ZONE, create_goal, lifting
+from tests.test_goals import ZONE, create_goal, lifting, no_sugar
 from tests.test_item_edits import edit
+from tests.test_milestones import add_milestone
 from tests.test_recurring_items import create, item
 from tests.test_task_moves import place
 
@@ -405,3 +406,60 @@ def test_after_a_thursday_wrap_up_the_week_after_can_be_planned(
 
     assert response.status_code == 200, response.text
     assert response.json()["plannedOn"] == "2026-11-19"
+
+
+# The new week's read covers the days a wrap-up left (decisions 5 and 6).
+
+
+def test_after_a_thursday_wrap_up_the_new_weeks_days_start_on_thursday(
+    wrapped_up_thursday: TestClient,
+) -> None:
+    days = [mark["day"] for mark in read(wrapped_up_thursday, NEXT_WEEK)["days"]]
+
+    assert days[0] == "2026-11-19"
+    assert days[-1] == "2026-11-29"
+    assert len(days) == 11
+
+
+def test_a_leftover_day_holding_a_ticked_task_is_still_shown_on_saturday(
+    wrapped_up_thursday: TestClient, fixed_clock: FixedClock
+) -> None:
+    task = add_task(wrapped_up_thursday, day="2026-11-19")
+    wrapped_up_thursday.post(
+        f"/api/tasks/{task['id']}/check-off",
+        json={"completedAt": "2026-11-19T19:30:00Z", "completedOn": "2026-11-19"},
+    )
+    fixed_clock.instant = SATURDAY_NOON
+
+    week = read(wrapped_up_thursday, NEXT_WEEK)
+
+    assert week["days"][0]["day"] == "2026-11-19"
+    assert [(row["id"], row["plannedDay"]) for row in week["tasks"]] == [(task["id"], "2026-11-19")]
+
+
+def test_the_leftover_days_check_ins_and_quitting_days_come_with_the_new_week(
+    wrapped_up_thursday: TestClient,
+) -> None:
+    goal = create_goal(wrapped_up_thursday, lifting())
+    milestone = add_milestone(wrapped_up_thursday, goal["id"], target_date="2026-11-20")
+    assert milestone.status_code == 200, milestone.text
+    quitting = create_goal(wrapped_up_thursday, no_sugar(startDate="2026-11-01"))
+
+    week = read(wrapped_up_thursday, NEXT_WEEK)
+
+    assert [check_in["day"] for check_in in week["checkIns"]] == ["2026-11-20"]
+    (shown,) = [goal for goal in week["quittingGoals"] if goal["id"] == quitting["id"]]
+    assert shown["days"][0]["day"] == "2026-11-19"
+
+
+def test_without_a_wrap_up_the_week_is_monday_to_sunday(plan_client: TestClient) -> None:
+    days = [mark["day"] for mark in read(plan_client, WEEK)["days"]]
+
+    assert (days[0], len(days)) == (WEEK.isoformat(), 7)
+
+
+def test_the_wrapped_up_week_still_reads_monday_to_sunday(wrapped_up_thursday: TestClient) -> None:
+    week = read(wrapped_up_thursday, WEEK)
+
+    assert week["status"] == "closed"
+    assert [mark["day"] for mark in week["days"]][0::6] == [WEEK.isoformat(), "2026-11-22"]

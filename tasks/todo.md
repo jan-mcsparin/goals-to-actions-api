@@ -8,7 +8,7 @@
 - [x] 5. A target change reaches both weeks
 - [x] 6. Both weeks stay in step (tests)
 - [x] 7. Placing on leftover days after a mid-week wrap-up
-- [ ] 8. The week read covers leftover days
+- [x] 8. The week read covers leftover days
 - [ ] Checkpoint: full checks by a Sonnet agent
 - [ ] 9. Contract and docs (API and parent repo)
 - [ ] Checkpoint: review, then the PRs

@@ -83,9 +83,10 @@ def quit_record(
 
 
 def week_quit_goals(
-    connection: Connection, user_id: UUID, week: date, goals: list[models.Goal]
+    connection: Connection, user_id: UUID, first: date, week: date, goals: list[models.Goal]
 ) -> list[WeekQuitGoal]:
-    """Each active quitting goal started by the week's end, with its days that week."""
+    """Each active quitting goal started by the week's end, with its days that week, from
+    `first`: Monday, or the first day a wrap-up left (spec `plan-next-week`)."""
     last = week + timedelta(days=6)
     shown = [
         goal
@@ -96,13 +97,13 @@ def week_quit_goals(
     held = {
         (row.goal_id, row.day): row.held
         for row in quit_days.Querier(connection).list_quit_days(
-            user_id=user_id, goal_ids=ids, from_day=week, through_day=last
+            user_id=user_id, goal_ids=ids, from_day=first, through_day=last
         )
     }
     urges = {
         (row.goal_id, row.rated_on): row.level
         for row in urge_ratings.Querier(connection).list_urge_ratings(
-            user_id=user_id, goal_ids=ids, from_day=week, through_day=last
+            user_id=user_id, goal_ids=ids, from_day=first, through_day=last
         )
     }
     return [
@@ -116,7 +117,7 @@ def week_quit_goals(
                     held=held.get((goal.id, day)),
                     urge=urges.get((goal.id, day)),
                 )
-                for day in (week + timedelta(days=n) for n in range(7))
+                for day in (first + timedelta(days=n) for n in range((last - first).days + 1))
                 if day >= goal.start_date
             ],
         )

@@ -13,7 +13,7 @@ from app.goals.models import WeeklyTarget
 from app.quitting.record import week_quit_goals
 from app.tasks import dated, fullness, progress
 from app.tasks.models import DayCounts, DayMark, PlanAspiration, Task, Week, WeekGoal
-from app.weeks import OpenWeeks, WeekStatus, open_weeks, week_status
+from app.weeks import OpenWeeks, WeekStatus, leftover_from, open_weeks, week_status
 
 # Tasks a day holds at each intensity: Easing off, Normal, Going hard.
 CAPS = {"easing_off": 3, "normal": 4, "going_hard": 6}
@@ -32,6 +32,7 @@ def week_read(connection: Connection, user_id: UUID, week: date, today: date) ->
     weeks = open_weeks(today, owner.planned_through_week, owner.closed_through_week)
     status = week_status(week, weeks)
     rows = list(tasks.Querier(connection).list_week_tasks(user_id=user_id, week=week))
+    first = first_day(week, owner.wrapped_up_on, rows)
     all_goals = list(goals.Querier(connection).list_goals(user_id=user_id))
     return Week(
         week=week,
@@ -41,14 +42,14 @@ def week_read(connection: Connection, user_id: UUID, week: date, today: date) ->
         planned_on=owner.next_week_opened_on if weeks.next_open and week == weeks.next else None,
         first_week=first_week(connection, user_id),
         tasks=[Task.from_row(row) for row in rows],
-        quitting_goals=week_quit_goals(connection, user_id, week, all_goals),
-        days=day_marks(week, CAPS[owner.intensity], rows, counted=status != "notOpen"),
+        quitting_goals=week_quit_goals(connection, user_id, first, week, all_goals),
+        days=day_marks(first, week, CAPS[owner.intensity], rows, counted=status != "notOpen"),
         counts=fullness.expected(connection, user_id, week)
         if status == "notOpen"
         else fullness.actual(rows),
         occurrences=dated.occurrences(connection, user_id, week) if status == "notOpen" else [],
-        check_ins=dated.check_ins(connection, user_id, week, week),
-        deadlines=dated.deadlines(connection, user_id, week, week),
+        check_ins=dated.check_ins(connection, user_id, first, week),
+        deadlines=dated.deadlines(connection, user_id, first, week),
         goals=week_goals(connection, user_id, week, status, all_goals),
         next_up=next_up(connection, user_id, today, weeks) if week == weeks.current else None,
     )
@@ -107,15 +108,22 @@ def week_goals(
     ]
 
 
+def first_day(week: date, wrapped_up_on: date | None, rows: list[ListWeekTasksRow]) -> date:
+    """Monday, or earlier when the week reaches back over days a wrap-up left: from the
+    wrap-up day, and from any earlier row's day once a later wrap-up has replaced it."""
+    days = [row.planned_day for row in rows if row.planned_day is not None]
+    return min([week, leftover_from(week, wrapped_up_on) or week, *days])
+
+
 def day_marks(
-    week: date, cap: int, rows: list[ListWeekTasksRow], *, counted: bool
+    first: date, week: date, cap: int, rows: list[ListWeekTasksRow], *, counted: bool
 ) -> list[DayMark]:
     """Every task the week read returns counts on its day: open or done, and in a closed week
     also rolled over or lapsed. A week that hasn't opened has no day counts."""
     load = Counter(row.planned_day for row in rows if row.planned_day is not None)
     counts = fullness.by_day(rows)
     empty = DayCounts(goal_sessions=0, upkeep=0, added=0)
-    days = [week + timedelta(days=n) for n in range(7)]
+    days = [first + timedelta(days=n) for n in range((week - first).days + 7)]
     return [
         DayMark(
             day=day,

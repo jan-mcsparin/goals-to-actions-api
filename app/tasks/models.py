@@ -287,7 +287,9 @@ class Week(ApiModel):
         "week once open, `notOpen` for every later week."
     )
     is_current: bool
-    next_week_open: bool = Field(description="Next week has been opened (from Sunday evening).")
+    next_week_open: bool = Field(
+        description="Next week has been opened: by the person, or at the time they chose."
+    )
     planned_on: date | None = Field(
         description="Next week only: the day it was opened ahead of its start, by the person or "
         "at the time they chose. Empty for every other week, and before it's opened."
@@ -306,21 +308,27 @@ class Week(ApiModel):
         "closed week: every goal with a target and a session row that week, whatever its "
         "status now. A week that hasn't opened: none."
     )
-    days: list[DayMark] = Field(description="Monday to Sunday, each with the full-day mark.")
+    days: list[DayMark] = Field(
+        description="Monday to Sunday, each with the full-day mark. After a wrap-up before "
+        "Sunday, the next week starts earlier: the old week's remaining days, from the wrap-up "
+        "day, belong to it, and a task put on one is in this week."
+    )
     counts: WeekCounts
     occurrences: list[Occurrence] = Field(
         description="A week that hasn't opened: each fixed-day recurring item due in it. "
         "Empty for every other week."
     )
     check_ins: list[CheckInDate] = Field(
-        description="Milestones dated in the week that aren't hit yet, under active goals, by "
-        "day. Never counted."
+        description="Milestones dated in the week's days (`days`) that aren't hit yet, under "
+        "active goals, by day. Never counted."
     )
     deadlines: list[GoalDeadline] = Field(
-        description="Active goals whose deadline falls in the week, by day. Never counted."
+        description="Active goals whose deadline falls in the week's days (`days`), by day. "
+        "Never counted."
     )
     quitting_goals: list[WeekQuitGoal] = Field(
-        description="Every active quitting goal started by the week's end, with its days."
+        description="Every active quitting goal started by the week's end, with its days "
+        "(from the first of `days`)."
     )
     next_up: Task | None = Field(
         description="The current week's read only: the next open task added by hand set to a "

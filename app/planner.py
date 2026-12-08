@@ -140,7 +140,12 @@ def groups_of(
     return [
         Group(
             task_ids=tuple(row.task_id for row in rows),
-            fixed_day=fixed_day(rows[0].item_kind, rows[0].weekday, rows[0].day_of_month, week),
+            fixed_day=fixed_day(
+                rows[0].item_kind,
+                rows[0].weekdays[0] if rows[0].weekdays else None,
+                rows[0].day_of_month,
+                week,
+            ),
             starts_on=rows[0].starts_on,
             earlier_days=tuple(
                 row.planned_day

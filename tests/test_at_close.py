@@ -30,13 +30,13 @@ def test_at_close_agrees_with_what_closing_then_does(
     goal = new_goal(connection)
     fixed = new_item(connection)
     weekly_flexible = new_item(
-        connection, schedule_kind="flexible", weekday=None, times=2, period="week"
+        connection, schedule_kind="flexible", weekdays=None, times=2, period="week"
     )
     two_weeks = new_item(
-        connection, schedule_kind="flexible", weekday=None, times=1, period="two_weeks"
+        connection, schedule_kind="flexible", weekdays=None, times=1, period="two_weeks"
     )
     monthly_flexible = new_item(
-        connection, schedule_kind="flexible", weekday=None, times=1, period="month"
+        connection, schedule_kind="flexible", weekdays=None, times=1, period="month"
     )
     cases = {
         "by hand": new_task(connection, W2),
@@ -144,7 +144,7 @@ def test_a_fixed_day_task_is_asked_about_but_a_flexible_one_carrying_in_its_peri
         W3,
         origin="recurring_item",
         item_id=new_item(
-            connection, schedule_kind="flexible", weekday=None, times=1, period="month"
+            connection, schedule_kind="flexible", weekdays=None, times=1, period="month"
         ),
         period_start=date(2026, 11, 2),
     )

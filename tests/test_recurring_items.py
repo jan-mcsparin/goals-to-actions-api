@@ -54,8 +54,8 @@ def add_item_for(connection: Connection, user_id: UUID) -> UUID:
     item_id = uuid4()
     connection.execute(
         text(
-            "insert into recurring_items (id, user_id, name, schedule_kind, weekday, starts_on)"
-            " values (:id, :user_id, 'Theirs', 'weekly', 1, '2026-11-16')"
+            "insert into recurring_items (id, user_id, name, schedule_kind, weekdays, starts_on)"
+            " values (:id, :user_id, 'Theirs', 'weekly', '{1}', '2026-11-16')"
         ),
         {"id": item_id, "user_id": user_id},
     )

@@ -90,11 +90,11 @@ def new_goal(connection: Connection) -> UUID:
 
 def new_item(connection: Connection, **fields: Any) -> UUID:
     item_id = uuid4()
-    schedule = {"schedule_kind": "weekly", "weekday": 2, "times": None, "period": None} | fields
+    schedule = {"schedule_kind": "weekly", "weekdays": [2], "times": None, "period": None} | fields
     connection.execute(
         text(
-            "insert into recurring_items (id, user_id, name, schedule_kind, weekday, times,"
-            " period, starts_on) values (:id, :user, 'Item', :schedule_kind, :weekday, :times,"
+            "insert into recurring_items (id, user_id, name, schedule_kind, weekdays, times,"
+            " period, starts_on) values (:id, :user, 'Item', :schedule_kind, :weekdays, :times,"
             " :period, '2026-10-01')"
         ),
         {"id": item_id, "user": FIXED_USER_ID} | schedule,
@@ -158,7 +158,9 @@ def test_a_fixed_day_task_rolls_over(connection: Connection) -> None:
 def test_a_flexible_task_carries_inside_its_period_and_lapses_at_its_end(
     connection: Connection,
 ) -> None:
-    item = new_item(connection, schedule_kind="flexible", weekday=None, times=1, period="two_weeks")
+    item = new_item(
+        connection, schedule_kind="flexible", weekdays=None, times=1, period="two_weeks"
+    )
     connection.execute(text("update recurring_items set starts_on = '2026-11-02'"))
     task = new_task(connection, W1, origin="recurring_item", item_id=item, period_start=W1)
 

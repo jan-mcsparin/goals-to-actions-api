@@ -60,8 +60,8 @@ Schedule = Annotated[
 
 def schedule_from_row(row: rows.RecurringItem) -> Schedule:
     if row.schedule_kind == "weekly":
-        assert row.weekday is not None
-        return WeeklySchedule(kind="weekly", weekday=WEEKDAYS[row.weekday - 1])
+        assert row.weekdays
+        return WeeklySchedule(kind="weekly", weekday=WEEKDAYS[row.weekdays[0] - 1])
     if row.schedule_kind == "monthly":
         assert row.day_of_month is not None
         return MonthlySchedule(kind="monthly", day_of_month=row.day_of_month)
@@ -74,7 +74,7 @@ class StoredSchedule:
     """The schedule as the table's columns, every one but its kind's left empty."""
 
     schedule_kind: str
-    weekday: int | None = None
+    weekdays: list[int] | None = None
     day_of_month: int | None = None
     times: int | None = None
     period: str | None = None
@@ -83,7 +83,7 @@ class StoredSchedule:
     def of(cls, schedule: Schedule) -> StoredSchedule:
         match schedule:
             case WeeklySchedule():
-                return cls(schedule_kind="weekly", weekday=WEEKDAYS.index(schedule.weekday) + 1)
+                return cls(schedule_kind="weekly", weekdays=[WEEKDAYS.index(schedule.weekday) + 1])
             case MonthlySchedule():
                 return cls(schedule_kind="monthly", day_of_month=schedule.day_of_month)
             case FlexibleSchedule():

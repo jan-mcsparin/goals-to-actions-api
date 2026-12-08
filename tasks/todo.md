@@ -2,7 +2,7 @@
 
 Each task: failing test first, then the change; one commit. API: ruff, ruff format, mypy, pytest. Front end: `npm test`, `npm run lint`, `tsc`, `npm run build`.
 
-- [ ] 1. API: migration (`weekdays smallint[]`, `day_of_month` to 31), queries, `sqlc generate`; table tests
+- [x] 1. API: migration (`weekdays smallint[]`, `day_of_month` to 31), queries, `sqlc generate`; table tests
 - [ ] 2. API: the contract (`weekdays`, day 1–31), `openapi.json`; tests move to `weekdays`
 - [ ] 3. API: `due.fixed_days`, one slot per due day, month-end fallback; `test_due`
 - [ ] 4. API: planner a day per task; later weeks and Coming up one occurrence per day

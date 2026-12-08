@@ -3,8 +3,8 @@
 -- Tasks added by hand never come back from here, so they are never placed; nor does a task
 -- whose goal or item is gone.
 -- name: ListPlacementContext :many
-select tasks.id as task_id, tasks.goal_id, tasks.recurring_item_id, task_weeks.week,
-  items.schedule_kind as item_kind, items.weekday, items.day_of_month,
+select tasks.id as task_id, tasks.goal_id, tasks.recurring_item_id, task_weeks.week, tasks.number,
+  items.schedule_kind as item_kind, items.weekdays, items.day_of_month,
   items.aspiration_id as item_aspiration_id,
   coalesce(goals.start_date, items.starts_on)::date as starts_on,
   coalesce(goals.created_at, items.created_at)::timestamptz as made_at,

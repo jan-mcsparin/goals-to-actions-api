@@ -4,7 +4,7 @@
 import datetime
 import decimal
 import pydantic
-from typing import Any, Optional
+from typing import Any, List, Optional
 import uuid
 
 
@@ -107,7 +107,6 @@ class RecurringItem(pydantic.BaseModel):
     aspiration_id: Optional[uuid.UUID]
     from_goal_id: Optional[uuid.UUID]
     schedule_kind: str
-    weekday: Optional[int]
     day_of_month: Optional[int]
     times: Optional[int]
     period: Optional[str]
@@ -116,6 +115,7 @@ class RecurringItem(pydantic.BaseModel):
     created_at: datetime.datetime
     updated_at: datetime.datetime
     deleted_at: Optional[datetime.datetime]
+    weekdays: Optional[List[int]]
 
 
 class Session(pydantic.BaseModel):

@@ -11,15 +11,20 @@ from tests.test_goals_table import add_aspiration, add_goal, add_user
 
 ADD_ITEM = text(
     "insert into recurring_items (id, user_id, name, aspiration_id, from_goal_id, schedule_kind,"
-    " weekday, day_of_month, times, period, starts_on, active) values (:id, :user_id, :name,"
-    " :aspiration_id, :from_goal_id, :schedule_kind, :weekday, :day_of_month, :times, :period,"
+    " weekdays, day_of_month, times, period, starts_on, active) values (:id, :user_id, :name,"
+    " :aspiration_id, :from_goal_id, :schedule_kind, :weekdays, :day_of_month, :times, :period,"
     " :starts_on, :active)"
 )
 
-WEEKLY = {"schedule_kind": "weekly", "weekday": 2}
+WEEKLY = {"schedule_kind": "weekly", "weekdays": [2]}
 MONTHLY = {"schedule_kind": "monthly", "day_of_month": 1}
 FLEXIBLE = {"schedule_kind": "flexible", "times": 3, "period": "week"}
-NO_SCHEDULE: dict[str, Any] = {"weekday": None, "day_of_month": None, "times": None, "period": None}
+NO_SCHEDULE: dict[str, Any] = {
+    "weekdays": None,
+    "day_of_month": None,
+    "times": None,
+    "period": None,
+}
 
 
 def add_item(database: Database, user_id: UUID = FIXED_USER_ID, **columns: Any) -> UUID:
@@ -48,6 +53,15 @@ def test_an_item_of_each_kind_can_be_added(database: Database, schedule: dict[st
     add_item(database, **(NO_SCHEDULE | schedule))
 
 
+def test_a_weekly_item_takes_several_weekdays(database: Database) -> None:
+    add_item(database, weekdays=[1, 4])
+    add_item(database, weekdays=[1, 2, 3, 4, 5, 6, 7])
+
+
+def test_a_monthly_item_takes_any_day_to_the_31st(database: Database) -> None:
+    add_item(database, **(NO_SCHEDULE | MONTHLY | {"day_of_month": 31}))
+
+
 @pytest.mark.parametrize("period", ["two_weeks", "month"])
 def test_a_longer_period_is_once(database: Database, period: str) -> None:
     once: dict[str, Any] = NO_SCHEDULE | {"schedule_kind": "flexible", "times": 1, "period": period}
@@ -60,17 +74,17 @@ def test_a_longer_period_is_once(database: Database, period: str) -> None:
 @pytest.mark.parametrize(
     "columns",
     [
-        {**WEEKLY, "weekday": None},
+        {**WEEKLY, "weekdays": None},
         {**WEEKLY, "day_of_month": 1},
         {**WEEKLY, "times": 1},
         {**WEEKLY, "period": "week"},
         {**MONTHLY, "day_of_month": None},
-        {**MONTHLY, "weekday": 2},
+        {**MONTHLY, "weekdays": [2]},
         {**MONTHLY, "times": 1},
         {**MONTHLY, "period": "week"},
         {**FLEXIBLE, "times": None},
         {**FLEXIBLE, "period": None},
-        {**FLEXIBLE, "weekday": 2},
+        {**FLEXIBLE, "weekdays": [2]},
         {**FLEXIBLE, "day_of_month": 1},
     ],
 )
@@ -82,13 +96,16 @@ def test_the_schedule_fits_its_kind(database: Database, columns: dict[str, Any])
 @pytest.mark.parametrize(
     ("columns", "constraint"),
     [
-        ({"weekday": 0}, "recurring_items_weekday_check"),
-        ({"weekday": 8}, "recurring_items_weekday_check"),
-        ({**MONTHLY, "weekday": None, "day_of_month": 29}, "recurring_items_day_of_month_check"),
-        ({**FLEXIBLE, "weekday": None, "times": 7}, "recurring_items_times_check"),
-        ({**FLEXIBLE, "weekday": None, "times": 0}, "recurring_items_times_check"),
+        ({"weekdays": []}, "recurring_items_weekdays_check"),
+        ({"weekdays": [0]}, "recurring_items_weekdays_check"),
+        ({"weekdays": [2, 8]}, "recurring_items_weekdays_check"),
+        ({"weekdays": [1, 2, 3, 4, 5, 6, 7, 1]}, "recurring_items_weekdays_check"),
+        ({**MONTHLY, "weekdays": None, "day_of_month": 0}, "recurring_items_day_of_month_check"),
+        ({**MONTHLY, "weekdays": None, "day_of_month": 32}, "recurring_items_day_of_month_check"),
+        ({**FLEXIBLE, "weekdays": None, "times": 7}, "recurring_items_times_check"),
+        ({**FLEXIBLE, "weekdays": None, "times": 0}, "recurring_items_times_check"),
         (
-            {**FLEXIBLE, "weekday": None, "times": 1, "period": "year"},
+            {**FLEXIBLE, "weekdays": None, "times": 1, "period": "year"},
             "recurring_items_period_check",
         ),
         ({"schedule_kind": "yearly"}, "recurring_items_schedule_kind_check"),

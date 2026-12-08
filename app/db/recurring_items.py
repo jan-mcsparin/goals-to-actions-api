@@ -4,7 +4,7 @@
 # source: recurring_items.sql
 import datetime
 import pydantic
-from typing import Iterator, Optional
+from typing import Iterator, List, Optional
 import uuid
 
 import sqlalchemy
@@ -26,11 +26,11 @@ where from_goal_id = :p1 and user_id = :p2 and deleted_at is null
 
 CREATE_RECURRING_ITEM = """-- name: create_recurring_item \\:one
 insert into recurring_items (
-  id, user_id, name, aspiration_id, from_goal_id, schedule_kind, weekday, day_of_month, times,
+  id, user_id, name, aspiration_id, from_goal_id, schedule_kind, weekdays, day_of_month, times,
   period, starts_on
 ) values (:p1, :p2, :p3, :p4, :p5, :p6, :p7, :p8, :p9, :p10, :p11)
 on conflict (id) do nothing
-returning id, user_id, name, aspiration_id, from_goal_id, schedule_kind, weekday, day_of_month, times, period, starts_on, active, created_at, updated_at, deleted_at
+returning id, user_id, name, aspiration_id, from_goal_id, schedule_kind, day_of_month, times, period, starts_on, active, created_at, updated_at, deleted_at, weekdays
 """
 
 
@@ -41,7 +41,7 @@ class CreateRecurringItemParams(pydantic.BaseModel):
     aspiration_id: Optional[uuid.UUID]
     from_goal_id: Optional[uuid.UUID]
     schedule_kind: str
-    weekday: Optional[int]
+    weekdays: Optional[List[int]]
     day_of_month: Optional[int]
     times: Optional[int]
     period: Optional[str]
@@ -55,20 +55,20 @@ where id = :p1 and user_id = :p2 and deleted_at is null
 
 
 GET_RECURRING_ITEM = """-- name: get_recurring_item \\:one
-select id, user_id, name, aspiration_id, from_goal_id, schedule_kind, weekday, day_of_month, times, period, starts_on, active, created_at, updated_at, deleted_at from recurring_items
+select id, user_id, name, aspiration_id, from_goal_id, schedule_kind, day_of_month, times, period, starts_on, active, created_at, updated_at, deleted_at, weekdays from recurring_items
 where id = :p1 and user_id = :p2 and deleted_at is null
 """
 
 
 LIST_RECURRING_ITEMS = """-- name: list_recurring_items \\:many
-select id, user_id, name, aspiration_id, from_goal_id, schedule_kind, weekday, day_of_month, times, period, starts_on, active, created_at, updated_at, deleted_at from recurring_items
+select id, user_id, name, aspiration_id, from_goal_id, schedule_kind, day_of_month, times, period, starts_on, active, created_at, updated_at, deleted_at, weekdays from recurring_items
 where user_id = :p1 and deleted_at is null
 order by created_at, id
 """
 
 
 RECURRING_ITEM_DELETED = """-- name: recurring_item_deleted \\:one
-select id, user_id, name, aspiration_id, from_goal_id, schedule_kind, weekday, day_of_month, times, period, starts_on, active, created_at, updated_at, deleted_at from recurring_items
+select id, user_id, name, aspiration_id, from_goal_id, schedule_kind, day_of_month, times, period, starts_on, active, created_at, updated_at, deleted_at, weekdays from recurring_items
 where id = :p1 and user_id = :p2 and deleted_at is not null
 """
 
@@ -76,7 +76,7 @@ where id = :p1 and user_id = :p2 and deleted_at is not null
 SET_RECURRING_ITEM_ACTIVE = """-- name: set_recurring_item_active \\:one
 update recurring_items set active = :p3, aspiration_id = :p4
 where id = :p1 and user_id = :p2 and deleted_at is null
-returning id, user_id, name, aspiration_id, from_goal_id, schedule_kind, weekday, day_of_month, times, period, starts_on, active, created_at, updated_at, deleted_at
+returning id, user_id, name, aspiration_id, from_goal_id, schedule_kind, day_of_month, times, period, starts_on, active, created_at, updated_at, deleted_at, weekdays
 """
 
 
@@ -89,10 +89,10 @@ returning id
 
 UPDATE_RECURRING_ITEM = """-- name: update_recurring_item \\:one
 update recurring_items
-set name = :p3, aspiration_id = :p4, schedule_kind = :p5, weekday = :p6, day_of_month = :p7,
+set name = :p3, aspiration_id = :p4, schedule_kind = :p5, weekdays = :p6, day_of_month = :p7,
   times = :p8, period = :p9, starts_on = :p10
 where id = :p1 and user_id = :p2 and deleted_at is null
-returning id, user_id, name, aspiration_id, from_goal_id, schedule_kind, weekday, day_of_month, times, period, starts_on, active, created_at, updated_at, deleted_at
+returning id, user_id, name, aspiration_id, from_goal_id, schedule_kind, day_of_month, times, period, starts_on, active, created_at, updated_at, deleted_at, weekdays
 """
 
 
@@ -102,7 +102,7 @@ class UpdateRecurringItemParams(pydantic.BaseModel):
     name: str
     aspiration_id: Optional[uuid.UUID]
     schedule_kind: str
-    weekday: Optional[int]
+    weekdays: Optional[List[int]]
     day_of_month: Optional[int]
     times: Optional[int]
     period: Optional[str]
@@ -127,7 +127,7 @@ class Querier:
             "p4": arg.aspiration_id,
             "p5": arg.from_goal_id,
             "p6": arg.schedule_kind,
-            "p7": arg.weekday,
+            "p7": arg.weekdays,
             "p8": arg.day_of_month,
             "p9": arg.times,
             "p10": arg.period,
@@ -142,15 +142,15 @@ class Querier:
             aspiration_id=row[3],
             from_goal_id=row[4],
             schedule_kind=row[5],
-            weekday=row[6],
-            day_of_month=row[7],
-            times=row[8],
-            period=row[9],
-            starts_on=row[10],
-            active=row[11],
-            created_at=row[12],
-            updated_at=row[13],
-            deleted_at=row[14],
+            day_of_month=row[6],
+            times=row[7],
+            period=row[8],
+            starts_on=row[9],
+            active=row[10],
+            created_at=row[11],
+            updated_at=row[12],
+            deleted_at=row[13],
+            weekdays=row[14],
         )
 
     def delete_recurring_item(self, *, id: uuid.UUID, user_id: uuid.UUID) -> None:
@@ -167,15 +167,15 @@ class Querier:
             aspiration_id=row[3],
             from_goal_id=row[4],
             schedule_kind=row[5],
-            weekday=row[6],
-            day_of_month=row[7],
-            times=row[8],
-            period=row[9],
-            starts_on=row[10],
-            active=row[11],
-            created_at=row[12],
-            updated_at=row[13],
-            deleted_at=row[14],
+            day_of_month=row[6],
+            times=row[7],
+            period=row[8],
+            starts_on=row[9],
+            active=row[10],
+            created_at=row[11],
+            updated_at=row[12],
+            deleted_at=row[13],
+            weekdays=row[14],
         )
 
     def list_recurring_items(self, *, user_id: uuid.UUID) -> Iterator[models.RecurringItem]:
@@ -188,15 +188,15 @@ class Querier:
                 aspiration_id=row[3],
                 from_goal_id=row[4],
                 schedule_kind=row[5],
-                weekday=row[6],
-                day_of_month=row[7],
-                times=row[8],
-                period=row[9],
-                starts_on=row[10],
-                active=row[11],
-                created_at=row[12],
-                updated_at=row[13],
-                deleted_at=row[14],
+                day_of_month=row[6],
+                times=row[7],
+                period=row[8],
+                starts_on=row[9],
+                active=row[10],
+                created_at=row[11],
+                updated_at=row[12],
+                deleted_at=row[13],
+                weekdays=row[14],
             )
 
     def recurring_item_deleted(self, *, id: uuid.UUID, user_id: uuid.UUID) -> Optional[models.RecurringItem]:
@@ -210,15 +210,15 @@ class Querier:
             aspiration_id=row[3],
             from_goal_id=row[4],
             schedule_kind=row[5],
-            weekday=row[6],
-            day_of_month=row[7],
-            times=row[8],
-            period=row[9],
-            starts_on=row[10],
-            active=row[11],
-            created_at=row[12],
-            updated_at=row[13],
-            deleted_at=row[14],
+            day_of_month=row[6],
+            times=row[7],
+            period=row[8],
+            starts_on=row[9],
+            active=row[10],
+            created_at=row[11],
+            updated_at=row[12],
+            deleted_at=row[13],
+            weekdays=row[14],
         )
 
     def set_recurring_item_active(self, *, id: uuid.UUID, user_id: uuid.UUID, active: bool, aspiration_id: Optional[uuid.UUID]) -> Optional[models.RecurringItem]:
@@ -237,15 +237,15 @@ class Querier:
             aspiration_id=row[3],
             from_goal_id=row[4],
             schedule_kind=row[5],
-            weekday=row[6],
-            day_of_month=row[7],
-            times=row[8],
-            period=row[9],
-            starts_on=row[10],
-            active=row[11],
-            created_at=row[12],
-            updated_at=row[13],
-            deleted_at=row[14],
+            day_of_month=row[6],
+            times=row[7],
+            period=row[8],
+            starts_on=row[9],
+            active=row[10],
+            created_at=row[11],
+            updated_at=row[12],
+            deleted_at=row[13],
+            weekdays=row[14],
         )
 
     def turn_off_aspiration_items(self, *, aspiration_id: Optional[uuid.UUID], user_id: uuid.UUID) -> Iterator[uuid.UUID]:
@@ -260,7 +260,7 @@ class Querier:
             "p3": arg.name,
             "p4": arg.aspiration_id,
             "p5": arg.schedule_kind,
-            "p6": arg.weekday,
+            "p6": arg.weekdays,
             "p7": arg.day_of_month,
             "p8": arg.times,
             "p9": arg.period,
@@ -275,13 +275,13 @@ class Querier:
             aspiration_id=row[3],
             from_goal_id=row[4],
             schedule_kind=row[5],
-            weekday=row[6],
-            day_of_month=row[7],
-            times=row[8],
-            period=row[9],
-            starts_on=row[10],
-            active=row[11],
-            created_at=row[12],
-            updated_at=row[13],
-            deleted_at=row[14],
+            day_of_month=row[6],
+            times=row[7],
+            period=row[8],
+            starts_on=row[9],
+            active=row[10],
+            created_at=row[11],
+            updated_at=row[12],
+            deleted_at=row[13],
+            weekdays=row[14],
         )

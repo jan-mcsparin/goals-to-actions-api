@@ -18,7 +18,7 @@ def occurrences(connection: Connection, user_id: UUID, week: date) -> list[Occur
     """Each weekly or monthly item that's on and due in the week, on its day, by day."""
     found = []
     for item in recurring_items.Querier(connection).list_recurring_items(user_id=user_id):
-        day = fixed_day(item.schedule_kind, item.weekday, item.day_of_month, week)
+        day = fixed_day(item.schedule_kind, schedule_of(item).weekday, item.day_of_month, week)
         if item.active and day is not None and expected_item_tasks(schedule_of(item), week):
             found.append(Occurrence(recurring_item_id=item.id, title=item.name, day=day))
     return sorted(found, key=lambda occurrence: occurrence.day)

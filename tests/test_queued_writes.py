@@ -20,6 +20,9 @@ from tests.test_task_moves import this_week
 from tests.test_tasks import add_task, open_next_week
 from tests.test_wrap_up import NEXT_WEEK, SUNDAY_EVENING, WEEK
 
+# Written when next week always opened at 6 p.m. on Sunday.
+pytestmark = pytest.mark.usefixtures("sunday_opening")
+
 Send = Callable[[TestClient, str, str, str], Any]
 
 

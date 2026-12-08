@@ -22,6 +22,9 @@ from tests.test_open_week import NEXT_WEEK, WEEK, at, reset_markers
 from tests.test_recurring_items import create as create_item
 from tests.test_recurring_items import item, turn
 
+# Written when next week always opened at 6 p.m. on Sunday.
+pytestmark = pytest.mark.usefixtures("sunday_opening")
+
 
 def days(connection: Connection, week: date) -> dict[str, list[date | None]]:
     """Each title's days in `week`, by session number; `None` is the bank."""

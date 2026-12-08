@@ -29,6 +29,9 @@ from tests.test_recurring_items import item
 from tests.test_task_moves import this_week
 from tests.test_wrap_up import SUNDAY_EVENING
 
+# Written when next week always opened at 6 p.m. on Sunday.
+pytestmark = pytest.mark.usefixtures("sunday_opening")
+
 Request = tuple[str, str, dict[str, Any] | None]
 
 

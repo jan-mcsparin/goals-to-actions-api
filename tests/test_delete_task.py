@@ -18,6 +18,9 @@ from tests.test_goal_sessions import NEXT_WEEK, SUNDAY_EVENING, WEEK, sessions
 from tests.test_goals import ZONE, create_goal, lifting, today
 from tests.test_tasks import add_task, add_task_for
 
+# Written when next week always opened at 6 p.m. on Sunday.
+pytestmark = pytest.mark.usefixtures("sunday_opening")
+
 
 @pytest.fixture
 def tasks_client(client: TestClient) -> Iterator[TestClient]:

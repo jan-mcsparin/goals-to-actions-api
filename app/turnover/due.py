@@ -6,7 +6,7 @@ item, so a week can't be filled twice. Callers read what exists first and make o
 pairs that are missing."""
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta, tzinfo
 from typing import Literal
 
 from app.weeks import week_of
@@ -25,6 +25,25 @@ class ItemSchedule:
     day_of_month: int | None = None
     times: int | None = None
     period: Literal["week", "two_weeks", "month"] | None = None
+
+
+# When an unplanned next week opens on its own, by the setting (spec `plan-next-week`): days
+# after the current week's Monday, and the hour. With `when_week_starts` it isn't opened
+# early: it opens as the current week, on the first request in it.
+OPENS_EARLY: dict[str, tuple[int, time]] = {
+    "friday_evening": (4, time(18, 0)),
+    "saturday_morning": (5, time(7, 0)),
+    "sunday_evening": (6, time(18, 0)),
+}
+
+
+def next_week_opens_at(setting: str, current: date, zone: tzinfo | None) -> datetime | None:
+    """The moment next week opens on its own during the current week, by the phone's clock;
+    none when it waits for its Monday."""
+    if setting not in OPENS_EARLY:
+        return None
+    days, hour = OPENS_EARLY[setting]
+    return datetime.combine(current + timedelta(days=days), hour, tzinfo=zone)
 
 
 def days_left(week: date, first_day: date) -> int:

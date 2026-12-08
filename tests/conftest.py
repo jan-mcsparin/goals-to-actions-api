@@ -46,6 +46,16 @@ def connection(test_engine: Engine) -> Iterator[Connection]:
 
 
 @pytest.fixture
+def sunday_opening(connection: Connection) -> None:
+    """For tests written when next week always opened at 6 p.m. on Sunday: the fixed user
+    chooses that moment (spec `plan-next-week`). New tests use the default, or set it."""
+    connection.execute(
+        text("update users set plan_next_week = 'sunday_evening' where id = :id"),
+        {"id": FIXED_USER_ID},
+    )
+
+
+@pytest.fixture
 def database(connection: Connection) -> Database:
     """The app's Database on the test connection: each transaction() is a savepoint."""
     return Database(connection)

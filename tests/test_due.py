@@ -1,6 +1,14 @@
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
-from app.turnover.due import ItemSchedule, ending, goal_slots, item_slots, last_week_of_period
+from app.turnover.due import (
+    ItemSchedule,
+    ending,
+    goal_slots,
+    item_slots,
+    last_week_of_period,
+    next_week_opens_at,
+)
 
 MON = date(2026, 11, 16)
 STARTS = date(2026, 11, 1)  # long before every case below
@@ -120,3 +128,17 @@ def test_a_flexible_task_lapses_at_the_end_of_its_period_and_carries_inside_it()
     start = date(2026, 11, 2)
     assert ending("recurring_item", month, start, date(2026, 11, 23)) == "rolls_over"
     assert ending("recurring_item", month, start, date(2026, 11, 30)) == "lapses"
+
+
+def test_next_week_opens_early_only_at_the_moment_the_setting_names() -> None:
+    zone = ZoneInfo("America/Denver")
+    assert next_week_opens_at("when_week_starts", MON, zone) is None
+    assert next_week_opens_at("friday_evening", MON, zone) == datetime(
+        2026, 11, 20, 18, 0, tzinfo=zone
+    )
+    assert next_week_opens_at("saturday_morning", MON, zone) == datetime(
+        2026, 11, 21, 7, 0, tzinfo=zone
+    )
+    assert next_week_opens_at("sunday_evening", MON, zone) == datetime(
+        2026, 11, 22, 18, 0, tzinfo=zone
+    )

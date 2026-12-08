@@ -16,6 +16,9 @@ from tests.test_goals import ZONE, create_goal, lifting
 from tests.test_recurring_items import create as create_item
 from tests.test_recurring_items import item
 
+# Written when next week always opened at 6 p.m. on Sunday.
+pytestmark = pytest.mark.usefixtures("sunday_opening")
+
 WEEK = date(2026, 11, 16)
 NEXT_WEEK = date(2026, 11, 23)
 

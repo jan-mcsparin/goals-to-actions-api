@@ -2,7 +2,7 @@
 transaction, and takes the moment as an argument: nothing here reads the clock."""
 
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import Connection
@@ -14,14 +14,19 @@ from app.errors import NotAllowed
 from app.goals.sessions import session_title
 from app.planner import place_new_work
 from app.tasks.rules import add_row, hide, set_outcome
-from app.turnover.due import ItemSchedule, Slot, fixed_day, goal_slots, item_slots, period_start
+from app.turnover.due import (
+    ItemSchedule,
+    Slot,
+    fixed_day,
+    goal_slots,
+    item_slots,
+    next_week_opens_at,
+    period_start,
+)
 from app.turnover.endings import ending_of, schedule_of
 from app.turnover.rework import REMOVED_FROM, WeekTask, rework
 from app.users import lock_user
 from app.weeks import OpenWeeks, current_week, open_weeks
-
-# The hour next week opens on Sunday (ADR-009), by the phone's clock.
-OPENS_AT = time(18, 0)
 
 
 @dataclass(frozen=True)
@@ -39,18 +44,21 @@ class Due:
 def what_is_due(owner: GetUserRow, now: datetime) -> Due:
     current = current_week(now.date(), owner.closed_through_week)
     planned = owner.planned_through_week
-    opens_at = datetime.combine(current + timedelta(days=6), OPENS_AT, tzinfo=now.tzinfo)
+    opens_at = next_week_opens_at(owner.plan_next_week, current, now.tzinfo)
     closed = owner.closed_through_week
     return Due(
         close=closed is None or closed < current - timedelta(weeks=1),
         open_current=planned is None or planned < current,
-        open_next=now >= opens_at and (planned is None or planned <= current),
+        open_next=opens_at is not None
+        and now >= opens_at
+        and (planned is None or planned <= current),
     )
 
 
 def catch_up(connection: Connection, user_id: UUID, now: datetime) -> bool:
     """Brings the weeks up to date: opens the current week if it isn't open, and next week
-    from 6 p.m. on Sunday. Returns whether it did anything. Safe to run twice."""
+    from the moment the person's setting names. Returns whether it did anything. Safe to run
+    twice."""
     owner = lock_user(connection, user_id)
     due = what_is_due(owner, now)
     if not due:
@@ -65,6 +73,9 @@ def catch_up(connection: Connection, user_id: UUID, now: datetime) -> bool:
         open_week(connection, user_id, current, now.date())
     if due.open_next:
         open_week(connection, user_id, current + timedelta(weeks=1), now.date())
+        users.Querier(connection).set_next_week_opened_on(
+            id=user_id, next_week_opened_on=now.date()
+        )
     return True
 
 

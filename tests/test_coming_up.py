@@ -16,6 +16,9 @@ from tests.test_recurring_items import BATHROOM, item
 from tests.test_recurring_items import create as create_item
 from tests.test_tasks import add_task, one_off
 
+# Written when next week always opened at 6 p.m. on Sunday.
+pytestmark = pytest.mark.usefixtures("sunday_opening")
+
 NEXT_WEEK = date(2026, 11, 23)
 SUNDAY_EVENING = at(date(2026, 11, 22), 19)
 

@@ -12,6 +12,9 @@ from sqlalchemy import Connection, text
 from tests.conftest import FixedClock
 from tests.test_goals import ZONE
 
+# Written when next week always opened at 6 p.m. on Sunday.
+pytestmark = pytest.mark.usefixtures("sunday_opening")
+
 WEEK = date(2026, 11, 16)
 NEXT_WEEK = date(2026, 11, 23)
 # 7 p.m. in Denver on Sunday 22 Nov 2026.

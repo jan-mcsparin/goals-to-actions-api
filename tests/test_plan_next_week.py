@@ -2,13 +2,14 @@
 `plan-next-week`). The clock is pinned to Wednesday 18 Nov 2026."""
 
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, text
 
+from tests.conftest import FixedClock
 from tests.test_goals import ZONE
 from tests.test_recurring_items import create, item
 
@@ -99,3 +100,62 @@ def test_it_is_in_the_audit_log(plan_client: TestClient, connection: Connection)
 
     actions = connection.execute(text("select action from audit_log where action is not null"))
     assert "plan next week" in [row.action for row in actions]
+
+
+# The setting: when an unplanned next week opens on its own. Moments in Denver (UTC-7).
+FRIDAY_EVENING = datetime(2026, 11, 21, 1, 0, tzinfo=UTC)
+SATURDAY_MORNING = datetime(2026, 11, 21, 14, 0, tzinfo=UTC)
+SATURDAY_NOON = datetime(2026, 11, 21, 19, 0, tzinfo=UTC)
+SUNDAY_EVENING = datetime(2026, 11, 23, 1, 0, tzinfo=UTC)
+SUNDAY_NIGHT = datetime(2026, 11, 23, 6, 0, tzinfo=UTC)
+MONDAY_MORNING = datetime(2026, 11, 23, 15, 0, tzinfo=UTC)
+A_MINUTE = timedelta(minutes=1)
+
+
+def choose(client: TestClient, when: str) -> None:
+    response = client.put("/api/settings/plan-next-week", json={"planNextWeek": when})
+    assert response.status_code == 200, response.text
+
+
+def test_by_default_sunday_night_opens_nothing_and_monday_opens_the_week(
+    plan_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    fixed_clock.instant = SUNDAY_NIGHT
+    assert read(plan_client, NEXT_WEEK)["status"] == "notOpen"
+
+    fixed_clock.instant = MONDAY_MORNING
+    week = read(plan_client, NEXT_WEEK)
+
+    assert (week["status"], week["isCurrent"], week["plannedOn"]) == ("open", True, None)
+
+
+@pytest.mark.parametrize(
+    ("when", "moment", "day"),
+    [
+        ("fridayEvening", FRIDAY_EVENING, "2026-11-20"),
+        ("saturdayMorning", SATURDAY_MORNING, "2026-11-21"),
+        ("sundayEvening", SUNDAY_EVENING, "2026-11-22"),
+    ],
+)
+def test_each_setting_opens_next_week_at_its_moment_and_not_a_minute_before(
+    plan_client: TestClient, fixed_clock: FixedClock, when: str, moment: datetime, day: str
+) -> None:
+    choose(plan_client, when)
+
+    fixed_clock.instant = moment - A_MINUTE
+    assert read(plan_client, NEXT_WEEK)["status"] == "notOpen"
+
+    fixed_clock.instant = moment
+    week = read(plan_client, NEXT_WEEK)
+    assert (week["status"], week["isCurrent"], week["plannedOn"]) == ("open", False, day)
+
+
+def test_set_earlier_after_its_moment_next_week_opens_on_the_next_request(
+    plan_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    fixed_clock.instant = SATURDAY_NOON
+    assert read(plan_client, NEXT_WEEK)["status"] == "notOpen"
+
+    choose(plan_client, "fridayEvening")
+
+    assert read(plan_client, NEXT_WEEK)["status"] == "open"

@@ -15,6 +15,9 @@ from tests.test_goals import ZONE
 from tests.test_recurring_items import create, item, turn
 from tests.test_task_moves import place
 
+# Written when next week always opened at 6 p.m. on Sunday.
+pytestmark = pytest.mark.usefixtures("sunday_opening")
+
 WEEK = date(2026, 11, 16)
 MON, TUE, WED, THU, FRI, SAT = (f"2026-11-{day}" for day in (16, 17, 18, 19, 20, 21))
 LAST_WEDNESDAY = datetime(2026, 11, 11, 19, 0, tzinfo=UTC)

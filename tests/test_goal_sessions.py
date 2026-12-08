@@ -17,6 +17,9 @@ from tests.test_milestones import page
 from tests.test_task_moves import drop, place, to_bank
 from tests.test_tasks import add_task
 
+# Written when next week always opened at 6 p.m. on Sunday.
+pytestmark = pytest.mark.usefixtures("sunday_opening")
+
 WEEK = date(2026, 11, 16)
 NEXT_WEEK = date(2026, 11, 23)
 SATURDAY = datetime(2026, 11, 21, 17, 0, tzinfo=UTC)  # 10 a.m. in Denver

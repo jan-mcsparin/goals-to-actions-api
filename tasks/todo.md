@@ -6,7 +6,7 @@ Each task: failing test first, then the change; one commit. API: ruff, ruff form
 - [x] 2. API: the contract (`weekdays`, day 1–31), `openapi.json`; tests move to `weekdays`
 - [x] 3. API: `due.fixed_days`, one slot per due day, month-end fallback; `test_due`
 - [x] 4. API: planner a day per task; later weeks and Coming up one occurrence per day
-- [ ] 5. API: an edit matches tasks by day (`rework`)
+- [x] 5. API: an edit matches tasks by day (`rework`)
 - [ ] Checkpoint 1: the API's four checks and dbmate up/down by a Sonnet agent
 - [ ] 6. Front end: types, mock, readback (and a kept old `weekday`)
 - [ ] 7. Front end: the form and edit sheet (Every week · Every month, day toggles, 1st–31st)

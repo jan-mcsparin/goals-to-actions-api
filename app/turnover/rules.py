@@ -245,7 +245,7 @@ def rework_item(
         result = rework(
             week_tasks_of(connection, user_id, item.id, week, before),
             item_slots(schedule, week, max(item.starts_on, week)),
-            next(iter(fixed_days(schedule, week).values()), None),
+            fixed_days(schedule, week),
             today,
             item_slots_taken(connection, user_id, item.id),
         )

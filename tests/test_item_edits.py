@@ -137,6 +137,69 @@ def test_a_rename_alone_moves_nothing(items_client: TestClient, connection: Conn
     assert days(items_client) == [MON]
 
 
+# Several days
+
+
+def two_days(*weekdays: str) -> dict[str, Any]:
+    return {"kind": "weekly", "weekdays": list(weekdays)}
+
+
+def stretch_on(*weekdays: str) -> dict[str, Any]:
+    return item(name="Stretch", schedule=two_days(*weekdays), startsOn=STARTS)
+
+
+def states(client: TestClient) -> list[tuple[Any, Any]]:
+    return sorted((task["plannedDay"], task["state"]) for task in item_tasks(client))
+
+
+def on_monday(client: TestClient, connection: Connection) -> str:
+    """The Monday task, made on Wednesday and so placed on today, put back on Monday."""
+    monday: str = next(t for t in item_tasks(client) if t["plannedDay"] == WED)["id"]
+    set_day(connection, monday, MON)
+    return monday
+
+
+def test_dropping_monday_done_keeps_it_and_thursday(
+    items_client: TestClient, connection: Connection
+) -> None:
+    created = create(items_client, stretch_on("monday", "thursday"))
+    check_off(items_client, on_monday(items_client, connection))
+
+    edit(items_client, created, schedule=two_days("thursday"))
+
+    assert states(items_client) == [(MON, "done"), (THU, "open")]
+
+
+def test_dropping_monday_open_removes_it_and_keeps_thursday(
+    items_client: TestClient, connection: Connection
+) -> None:
+    created = create(items_client, stretch_on("monday", "thursday"))
+    on_monday(items_client, connection)
+
+    edit(items_client, created, schedule=two_days("thursday"))
+
+    assert days(items_client) == [THU]
+
+
+def test_adding_thursday_midweek_makes_its_task(
+    items_client: TestClient, connection: Connection
+) -> None:
+    created = create(items_client, stretch_on("monday"))
+    on_monday(items_client, connection)
+
+    edit(items_client, created, schedule=two_days("monday", "thursday"))
+
+    assert sorted(days(items_client)) == [MON, THU]
+
+
+def test_two_days_to_a_monthly_day_today_keeps_one_task(items_client: TestClient) -> None:
+    created = create(items_client, stretch_on("monday", "thursday"))
+
+    edit(items_client, created, schedule={"kind": "monthly", "dayOfMonth": 18})
+
+    assert days(items_client) == [WED]
+
+
 # A new day
 
 

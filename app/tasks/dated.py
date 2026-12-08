@@ -15,13 +15,19 @@ from app.turnover.endings import schedule_of
 
 
 def occurrences(connection: Connection, user_id: UUID, week: date) -> list[Occurrence]:
-    """Each weekly or monthly item that's on and due in the week, on its day, by day."""
-    found = []
+    """Each weekly or monthly item that's on and due in the week, once on each of its days,
+    by day."""
+    found: list[Occurrence] = []
     for item in recurring_items.Querier(connection).list_recurring_items(user_id=user_id):
-        day = next(iter(fixed_days(schedule_of(item), week).values()), None)
-        if item.active and day is not None and expected_item_tasks(schedule_of(item), week):
-            found.append(Occurrence(recurring_item_id=item.id, title=item.name, day=day))
-    return sorted(found, key=lambda occurrence: occurrence.day)
+        schedule = schedule_of(item)
+        if not item.active or not expected_item_tasks(schedule, week):
+            continue
+        found.extend(
+            Occurrence(recurring_item_id=item.id, title=item.name, day=day)
+            for day in fixed_days(schedule, week).values()
+            if day >= item.starts_on
+        )
+    return sorted(found, key=lambda occurrence: (occurrence.day, occurrence.title))
 
 
 def check_ins(

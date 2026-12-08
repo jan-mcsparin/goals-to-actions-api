@@ -13,7 +13,7 @@ from uuid import UUID
 from app.turnover.due import Slot
 
 # A task removed because a count went down keeps a number from here on: past any count a
-# schedule can ask for (6 a week for an item, 14 for a goal), so it never blocks a slot when
+# schedule can ask for (7 a week for an item, 14 for a goal), so it never blocks a slot when
 # the count goes up again. A task the person deleted keeps its number, and isn't made again.
 REMOVED_FROM = 100
 
@@ -56,10 +56,12 @@ def rework(
     blocked = (set(taken) | {t.slot for t in week_tasks if not t.own}) - {t.slot for t in own}
     free = [slot for slot in wanted if slot not in blocked]
 
+    # A slot's day is distinct from every other's, so a task matches one slot at most.
     on_its_day: dict[Slot, WeekTask] = {}
     for slot in free:
-        matching = [t for t in own if t.day == days.get(slot[1]) and t not in on_its_day.values()]
-        if days and matching:
+        day = days.get(slot[1])
+        matching = [t for t in own if day is not None and t.day == day]
+        if matching:
             on_its_day[slot] = matching[0]
     rest = [t for t in own if t not in on_its_day.values()]
     rest_slots = [slot for slot in free if slot not in on_its_day]
@@ -85,8 +87,7 @@ def rework(
 
     moves = {}
     for t in [*on_its_day.values(), *staying]:
-        slot = keys.get(t.task_id, t.slot)
-        day = days.get(slot[1]) if slot in free else None
+        day = days.get(keys.get(t.task_id, t.slot)[1])
         if day is not None and day >= today and not t.done and not t.by_hand and t.day != day:
             moves[t.task_id] = day
     return Rework(keys, moves, [t.task_id for t in removed], open_slots)

@@ -1,81 +1,62 @@
-# Plan: count recurring items under an aspiration as goal work (#74, review M8)
+# Plan: fixed-day items on several weekdays, or any day of the month (#75 + front end #121, review M10)
+
+Spec: [`specs/recurring-days.md`](../specs/recurring-days.md) (final, decisions settled 2026-12-08).
 
 ## Overview
 
-Product rules (and flows, decided Nov 16) say a recurring item under an aspiration is planned as
-goal work; with none it's upkeep. The counts by origin (rule 11) still put every recurring
-item's task under upkeep. This makes the week, day and expected counts follow the rule, and the
-front end's own recount (the queue's replay) and mock agree with the server.
+A weekly item takes one to seven weekdays (`weekdays`), each due day its own task; a monthly item takes the 1st to the 31st, falling back to the month's last day. The API changes the contract (`weekday` → `weekdays`), so the front end's form, readback and mock (#121) ship in the same release: the API and front-end PRs merge together.
 
-## What's already there
+## Dependency graph
 
-- The week read's rows carry the item's aspiration (`aspirationId`, from
-  `coalesce(goals.aspiration_id, items.aspiration_id)`), and the expected counts read each
-  `RecurringItem`, which has `aspiration_id`. No query or migration needed.
-- Criterion 2 (counts for an unopened week marked as expected) is already met: `Week.opened`
-  says whether the week has opened, `WeekCounts` documents actual vs expected, and the front end
-  shows "Expected, from your goals and recurring items" (#118). This plan only checks it and
-  says so on the issue.
-- A deleted aspiration sets its items' `aspiration_id` to null, and retiring one pauses its
-  items, so neither needs a rule here.
+```
+migration + sqlc (weekdays smallint[], day_of_month ≤ 31)
+  └── models (contract) ── openapi.json ── front end: types, mock, readback, form
+  └── due.fixed_days (pure)
+        ├── item_slots / expected_item_tasks ── opening a week, later weeks, Coming up
+        ├── planner Group: a day per task
+        └── rework: match by day (edit)
+```
 
-## Decisions
+## Decisions made here
 
-- **No contract change.** `goalSessions` keeps its name and now means goal work: a goal's
-  weekly-target tasks plus tasks of recurring items under an aspiration. Field descriptions in
-  `WeekCounts` say so. `upkeep` is recurring items under none.
-- **`goals` stays a count of goals** (those with weekly-target tasks). An aspiration isn't a
-  goal, so its items don't add to it.
-- **Front-end wording (open question below):** with goal work but no goals, the line would read
-  "3 for 0 goals". Recommended: show "3 for goals" when `goals` is 0, as "0 for goals" already
-  does.
+- **Slot number = the day's place in the item's weekdays** (Mon+Thu: Monday is 1, Thursday 2). A monthly item keeps slot 1. Existing tasks keep their keys, since a one-day item's only day is slot 1.
+- **`fixed_days(schedule, week) -> dict[int, date]`** replaces `fixed_day` everywhere; callers that need one day per task look it up by slot number.
+- **Front-end form (#121), proposed:** under **Fixed day**, a choice **Every week · Every month**. Every week shows seven toggle buttons, Mon to Sun, in a group labelled by a visible "On" (the last one on can't be turned off). Every month shows a **Day** select, 1st to 31st, with "In shorter months, the last day." under it when it's the 29th to 31st. Readback: "Every Monday and Thursday", "Every Monday, Wednesday and Friday", all seven "Every day"; monthly 31 "Monthly on the last day", otherwise "Monthly on the 30th". The task sheet keeps "it stays on Thursdays." (true per task: each task has its own day).
 
 ## Tasks
 
-### API (`api/`, branch `goal-work-counts`)
+### API (`api/`, branch `recurring-days`)
 
-1. **Actual and day counts** (`app/tasks/fullness.py`: `actual`, `by_day`, one `bucket(row)`
-   helper both use). Failing tests first in `tests/test_week_read.py` (or a new
-   `tests/test_goal_work_counts.py`): a week with an item under an aspiration and one under
-   none counts one in `goalSessions` and one in `upkeep`, by day too; `goals` unchanged.
-2. **Expected counts** (`expected_counts`): items under an aspiration add to `goal_sessions`.
-   Test in `tests/test_any_week.py` or `tests/test_coming_up.py`: the expected counts for a
-   later week split the same way; after opening, expected and actual agree.
-3. **Contract and docs:** `WeekCounts`/`DayCounts` field descriptions, `openapi.json`
-   regenerated; module docstring.
+1. **Migration and generated code.** `weekdays smallint[]` filled from `weekday`, `weekday` dropped, the schedule check rewritten (weekly: `cardinality(weekdays) between 1 and 7`, each 1 to 7, `day_of_month` null), `day_of_month` 1 to 31; down as the spec says. Queries take `weekdays`; `sqlc generate`; check the row type is `List[int]` (risk: fallback bitmask). Table test in `tests/test_recurring_items_table.py`: an empty or out-of-range array and day 32 are refused; a migrated row reads back. Callers compile against `weekdays[0]` for now so the suite stays green.
+2. **The contract.** `WeeklySchedule.weekdays` (1–7, unique, sorted in week order on the way in), `MonthlySchedule.day_of_month` 1–31, `schedule_from_row`, `StoredSchedule`, descriptions; `openapi.json`. Tests in `tests/test_recurring_items.py`: create and edit with two weekdays and with the 31st; empty, repeated, unknown weekday, day 0 and 32 are 422; out-of-order comes back sorted. `tests/test_repeats.py` and every test body sending `weekday` move to `weekdays` (about 40 lines in 9 files).
+3. **Due days (pure).** `due.fixed_days` and `item_slots` make one slot per due day on or after `starts_on`; monthly falls back to the month's last day; `expected_item_tasks` follows. Tests in `tests/test_due.py` as the spec lists.
+4. **Opening, placing, later weeks.** `planner.Group` carries a day per task (`fixed_days` by slot number); `turn_of` unchanged; `tasks/dated.py` lists one occurrence per due day; Coming up follows through it. Tests: `tests/test_planner_rule.py` (two fixed days in one group), `tests/test_planner.py` / `tests/test_any_week.py` / `tests/test_coming_up.py` (Mon+Thu opened on Monday and on Wednesday, the past day on today; the 31st on Nov 30; rollover of a missed Monday with Thursday done; no duplicates on a second open).
+5. **Edit matches by day.** `rework` takes the slots' days; an own task already on a day still in the schedule keeps that day's slot; an open task on a dropped day moves to a free new day from today on, or is removed (bank first, then latest day); done tasks keep theirs. Tests in `tests/test_rework.py` (pure) and the recurring-edit client tests: Mon+Thu → Thu with Monday done and open; Mon → Mon+Thu midweek; weekly → monthly 31 → flexible.
 
-Checkpoint: ruff check, ruff format --check, mypy and pytest by a Sonnet agent.
+Checkpoint 1: ruff check, ruff format --check, mypy, pytest by a Sonnet agent; dbmate up and down on the dev database (with a two-day item and one on the 31st).
 
-### Front end (`web-frontend/`, branch `goal-work-counts`)
+### Front end (`web-frontend/`, branch `recurring-days`)
 
-4. **Replay and mock agree with the server:** `domain/replay.ts`'s bucket and
-   `api/mockWeek.ts`'s `countsOf` put a `recurringItem` task with an `aspiration` under
-   `goalSessions`. Failing tests first (replay: moving such a task changes the day's
-   goal-sessions count; mock: counts split). `npm run api:types` for the new descriptions.
-5. **Counts line** (if the open question goes that way): `countsLine` reads "N for goals" when
-   `goals` is 0. Test in `domain/week.test.ts`.
+6. **Types, mock and readback.** `npm run api:types`; `mockData.ts`, `mockWeek.fixedDayIn` → the days of a week (one task per day, last-day fallback); `domain/recurring.ts` `repeatText` as above, and reads a kept response's old `weekday` as `[weekday]` (decision 4). Tests: `recurring.test.ts`, `mockWeek.test.ts`, `client.test.ts`.
+7. **The form and edit sheet.** `domain/add.ts`: the draft keeps `fixedKind`, `weekdays` and `dayOfMonth` in place of one option string; `recurringInput`, `recurringDraftOf`, `recurringEditInput`. `RecurringForm.tsx` as proposed above, every control labelled (#122 guard). Tests: `add.test.ts`, `RecurringForm` / `AddSheet` / `RecurringEditSheet` tests (pick Mon and Thu, save sends both; the last day can't be turned off; the 31st; editing a two-day item shows both on).
 
-### Docs (parent repo, branch `goal-work-counts-docs`)
+### Docs (parent repo, branch `recurring-days-docs`)
 
-6. `docs/product-rules.md` rule 11: "goal work (goal sessions, and recurring items under an
-   aspiration), upkeep (recurring items under none) and tasks added by hand". Same words in
-   `docs/screens/README.md` (Fullness) and `docs/flows.md` (Any week) where they name origins;
-   the brief's Built line gets "#74".
+8. `data-model.md` (`recurring_items`), flow 3 in `flows.md` (adding one, the readback), `screens/README.md` (the Recurring form, Edit recurring item), `checks/04-recurring.md` (a two-day item and one on the 31st: created, placed, edited, rolled over), the brief's Built line. API: this spec's map row says Built.
 
-Checkpoint: tests, lint, tsc, build in both repos by a Sonnet agent; a live check on the real API
-(verification user): an item under an aspiration shows in the goal count on Week, this week and
-an unopened one.
+Checkpoint 2: both repos' checks (pytest etc.; `npm test`, lint, tsc, build) by a Sonnet agent; a live check on the real API as a verification user at iPhone width: add "Verification: Stretch" on two weekdays and "Verification: Rent" on the 31st, see them on Week this week and in a later week, edit to one day, delete both.
 
-Then review, PRs ("Closes #74" in the API PR; front end and docs PRs reference it).
+Then review, and the PRs: "Closes #75" (API), "Closes #121" (front end), docs referencing both. Merged together.
 
 ## Risks
 
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| Front end recounts a queued move by origin alone, so counts jump when the fresh read lands | Med | Task 4 changes the replay's bucket in the same release |
-| A stored week from before the change shows old counts until it's read again | Low | It's replaced by the next read; nothing to migrate |
+| sqlc-gen-python types `smallint[]` badly | Med | Task 1 checks it first; fall back to a bitmask `smallint` |
+| Rekeying on an edit collides with a done task's slot | Med | `rework` already rekeys around taken slots; task 5 tests done and open |
+| API merged without the front end: forms send `weekday` (422), rows read "Every undefined" | High | Both PRs merge together; the front end's real-API test (`realPlan.test.ts`) uses the new shape |
+| A kept `listRecurringItems` response in the old shape | Low | Task 6 reads it as one day |
 
 ## Open question
 
-- With goal work from aspiration items only, the counts line: "3 for goals" (recommended), or
-  count each such aspiration as a "goal" in `goals`?
+- The form above (Every week · Every month, seven day toggles, a 1st–31st select): OK, or do you want another layout?

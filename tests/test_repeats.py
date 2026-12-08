@@ -389,6 +389,10 @@ def wrap_up_week(given: Given) -> Request:
     return "POST", f"/api/weeks/{this_week().isoformat()}/wrap-up", None
 
 
+def plan_next_week(given: Given) -> Request:
+    return "POST", f"/api/weeks/{(this_week() + timedelta(weeks=1)).isoformat()}/open", None
+
+
 # Settings
 
 
@@ -449,6 +453,7 @@ CASES: dict[str, Arrange] = {
     "answerStillMatters": answer_still_matters,
     "deleteTask": delete_task,
     "wrapUpWeek": wrap_up_week,
+    "planNextWeek": plan_next_week,
     "setIntensity": set_intensity,
     "signOut": sign_out,
 }

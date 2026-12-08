@@ -2574,6 +2574,19 @@
             "title": "Occurrences",
             "type": "array"
           },
+          "plannedOn": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Next week only: the day it was opened ahead of its start, by the person or at the time they chose. Empty for every other week, and before it's opened.",
+            "title": "Plannedon"
+          },
           "quittingGoals": {
             "description": "Every active quitting goal started by the week's end, with its days.",
             "items": {
@@ -2611,6 +2624,7 @@
           "status",
           "isCurrent",
           "nextWeekOpen",
+          "plannedOn",
           "firstWeek",
           "tasks",
           "goals",
@@ -7131,6 +7145,77 @@
         "summary": "Get Week",
         "tags": [
           "tasks"
+        ]
+      }
+    },
+    "/api/weeks/{week}/open": {
+      "post": {
+        "description": "Opens next week now, on any day of the current week: its recurring work is placed, as\nwhen the week opens on its own, and this week is untouched. Only next week; sent again,\nit returns the week as it is.",
+        "operationId": "planNextWeek",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "week",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Week",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-time-zone",
+            "required": true,
+            "schema": {
+              "title": "X-Time-Zone",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Week"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "The rules don't allow this change."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Plan Next Week",
+        "tags": [
+          "weeks"
         ]
       }
     },

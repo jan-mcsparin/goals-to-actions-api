@@ -31,7 +31,7 @@ from app.tasks.models import (
     TaskEdit,
     ToBank,
 )
-from app.turnover.rules import catch_up
+from app.turnover.rules import catch_up, open_ahead
 
 NEW_GOAL = NewGoal(type="oneOff", label="Move house", measurable_line="Keys handed in")
 NEW_ITEM = NewRecurringItem(
@@ -139,6 +139,9 @@ WRITES: dict[str, Callable[[Connection], object]] = {
     ),
     "turn recurring item": lambda tx: item_rules.turn(
         tx, FIXED_USER_ID, uuid4(), date(2026, 11, 16), on=False
+    ),
+    "plan next week": lambda tx: open_ahead(
+        tx, FIXED_USER_ID, date(2026, 11, 23), date(2026, 11, 18)
     ),
     "delete recurring item": lambda tx: item_rules.delete(tx, FIXED_USER_ID, uuid4()),
     "update recurring item": lambda tx: item_rules.update(

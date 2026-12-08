@@ -38,6 +38,7 @@ def week_read(connection: Connection, user_id: UUID, week: date, today: date) ->
         status=status,
         is_current=week == weeks.current,
         next_week_open=weeks.next_open,
+        planned_on=owner.next_week_opened_on if weeks.next_open and week == weeks.next else None,
         first_week=first_week(connection, user_id),
         tasks=[Task.from_row(row) for row in rows],
         quitting_goals=week_quit_goals(connection, user_id, week, all_goals),

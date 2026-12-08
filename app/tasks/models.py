@@ -288,6 +288,10 @@ class Week(ApiModel):
     )
     is_current: bool
     next_week_open: bool = Field(description="Next week has been opened (from Sunday evening).")
+    planned_on: date | None = Field(
+        description="Next week only: the day it was opened ahead of its start, by the person or "
+        "at the time they chose. Empty for every other week, and before it's opened."
+    )
     first_week: date | None = Field(
         description="The Monday of the earliest week with any row, whatever its outcome: how "
         "far back Week can go. Empty when there are none."

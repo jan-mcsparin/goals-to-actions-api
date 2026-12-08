@@ -125,6 +125,20 @@ def wrap_up(connection: Connection, user_id: UUID, week: date, today: date) -> d
     return weeks.next
 
 
+def open_ahead(connection: Connection, user_id: UUID, week: date, today: date) -> None:
+    """The person plans next week now, on any day of the current week (spec `plan-next-week`):
+    the same opening as the setting's, and the day is kept for the week read. Sent again, the
+    week is already open and nothing changes."""
+    owner = lock_user(connection, user_id)
+    weeks = open_weeks(today, owner.planned_through_week, owner.closed_through_week)
+    if week != weeks.next:
+        raise NotAllowed("Only next week can be planned ahead.")
+    if weeks.next_open:
+        return
+    open_week(connection, user_id, week, today)
+    users.Querier(connection).set_next_week_opened_on(id=user_id, next_week_opened_on=today)
+
+
 def open_week(connection: Connection, user_id: UUID, week: date, today: date) -> list[UUID]:
     """Fills a week's bank: the sessions of each active goal's target, the recurring tasks due
     in it, and open tasks now due. Makes only what's missing, then hands the new tasks to the

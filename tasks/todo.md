@@ -1,7 +1,7 @@
 # plan-next-week: Plan next week on any day (#76)
 
 - [x] 1. The three `users` columns (migration, queries, `sqlc generate`)
-- [ ] 2. `planNextWeek` and `Week.plannedOn`
+- [x] 2. `planNextWeek` and `Week.plannedOn`
 - [ ] 3. The setting, read and set (`choosePlanNextWeek`)
 - [ ] 4. Opening follows the setting; the Sunday 6 p.m. opening goes
 - [ ] Checkpoint: the full suite

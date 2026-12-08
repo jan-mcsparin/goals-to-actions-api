@@ -1,14 +1,13 @@
-# plan-next-week: Plan next week on any day (#76)
+# 74: Count recurring items under an aspiration as goal work (review M8)
 
-- [x] 1. The three `users` columns (migration, queries, `sqlc generate`)
-- [x] 2. `planNextWeek` and `Week.plannedOn`
-- [x] 3. The setting, read and set (`choosePlanNextWeek`)
-- [x] 4. Opening follows the setting; the Sunday 6 p.m. opening goes
-- [x] Checkpoint: the full suite
-- [x] 5. A target change reaches both weeks
-- [x] 6. Both weeks stay in step (tests)
-- [x] 7. Placing on leftover days after a mid-week wrap-up
-- [x] 8. The week read covers leftover days
-- [x] Checkpoint: full checks by a Sonnet agent
-- [x] 9. Contract and docs (API and parent repo)
-- [x] Checkpoint: review, then the PRs
+Each task: failing test first, then the fix; one commit. API: ruff, ruff format, mypy, pytest. Front end: `npm test`, `npm run lint`, `tsc`, `npm run build`.
+
+- [ ] 1. API: actual and day counts put an item under an aspiration in `goalSessions` (`fullness.actual`, `by_day`)
+- [ ] 2. API: expected counts do the same (`expected_counts`); expected and actual agree once opened
+- [ ] 3. API: `WeekCounts`/`DayCounts` descriptions, `openapi.json`
+- [ ] Checkpoint 1: the API's four checks by a Sonnet agent
+- [ ] 4. Front end: replay's bucket and the mock's `countsOf` follow the same rule; `npm run api:types`
+- [ ] 5. Front end: counts line reads "N for goals" when `goals` is 0 (if approved)
+- [ ] 6. Docs: product rule 11, screens README (Fullness), flows (Any week), the brief's Built line
+- [ ] Checkpoint 2: both repos' checks, and a live check on Week (this week and an unopened one) by a Sonnet agent on the real API
+- [ ] Review, then the PRs

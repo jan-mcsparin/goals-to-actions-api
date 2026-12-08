@@ -50,6 +50,12 @@ order by goal_id, effective_from desc
 """
 
 
+REMOVE_LATER_WEEKLY_TARGETS = """-- name: remove_later_weekly_targets \\:exec
+update weekly_targets set deleted_at = now()
+where goal_id = :p1 and user_id = :p2 and effective_from > :p3 and deleted_at is null
+"""
+
+
 SET_WEEKLY_TARGET = """-- name: set_weekly_target \\:one
 insert into weekly_targets (id, user_id, goal_id, kind, sessions, amount, unit, effective_from)
 values (:p1, :p2, :p3, :p4, :p5, :p6, :p7, :p8)
@@ -147,6 +153,9 @@ class Querier:
                 updated_at=row[10],
                 deleted_at=row[11],
             )
+
+    def remove_later_weekly_targets(self, *, goal_id: uuid.UUID, user_id: uuid.UUID, effective_from: datetime.date) -> None:
+        self._conn.execute(sqlalchemy.text(REMOVE_LATER_WEEKLY_TARGETS), {"p1": goal_id, "p2": user_id, "p3": effective_from})
 
     def set_weekly_target(self, arg: SetWeeklyTargetParams) -> Optional[models.WeeklyTarget]:
         row = self._conn.execute(sqlalchemy.text(SET_WEEKLY_TARGET), {

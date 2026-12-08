@@ -19,15 +19,20 @@ def current_week(today: date, closed_through_week: date | None) -> date:
     return this_week
 
 
-def target_week(
-    today: date, planned_through_week: date | None, closed_through_week: date | None
-) -> date:
-    """The week a change to a weekly target takes effect: the current week, or next week
-    once next week is open (ADR-009), so Sunday night's score doesn't move."""
-    current = current_week(today, closed_through_week)
-    if planned_through_week is not None and planned_through_week > current:
-        return current + timedelta(weeks=1)
-    return current
+def leftover_from(week: date, wrapped_up_on: date | None) -> date | None:
+    """The first of the days a wrap-up left before `week`'s Monday, which belong to `week`
+    (spec `plan-next-week`, decision 2a): the wrap-up day, when it was in the week before.
+    None otherwise."""
+    if wrapped_up_on is not None and week - timedelta(weeks=1) <= wrapped_up_on < week:
+        return wrapped_up_on
+    return None
+
+
+def week_done_in(day: date, current: date, wrapped_up_on: date | None) -> date:
+    """The week something done on `day` is in, whenever it's sent: the current week for a
+    day a wrap-up left, from the wrap-up day on; otherwise the day's own week."""
+    start = leftover_from(current, wrapped_up_on)
+    return current if start is not None and start <= day < current else week_of(day)
 
 
 COMING_UP_WEEKS = 12
@@ -35,7 +40,7 @@ COMING_UP_WEEKS = 12
 
 @dataclass(frozen=True)
 class OpenWeeks:
-    """The weeks a task can be in play: the current one and, from Sunday evening, the next."""
+    """The weeks a task can be in play: the current one and, once it's opened, the next."""
 
     current: date
     next_open: bool
@@ -48,6 +53,13 @@ class OpenWeeks:
     def coming_up(self) -> list[date]:
         """The weeks Coming up shows: the 12 after the current one (spec `coming-up`)."""
         return [self.next + timedelta(weeks=n) for n in range(COMING_UP_WEEKS)]
+
+    def week_for(self, day: date) -> date:
+        """The week a task placed on `day`, from today on, is in: the day's own, or the
+        current week for a day left over from a week closed early, as after a wrap-up on
+        Thursday (spec `plan-next-week`, decision 2a). For a day that may be past, use
+        `week_done_in`."""
+        return max(week_of(day), self.current)
 
     def __contains__(self, week: object) -> bool:
         return week == self.current or (self.next_open and week == self.next)

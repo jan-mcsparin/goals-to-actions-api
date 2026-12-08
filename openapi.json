@@ -537,7 +537,7 @@
                 "type": "null"
               }
             ],
-            "description": "The latest target. Its effectiveFrom is after this week when a change waits for next week. Empty for quitting and one-off goals."
+            "description": "The latest target, in force from this week on (and so next week too once it's open). Empty for quitting and one-off goals."
           }
         },
         "required": [
@@ -953,7 +953,7 @@
                 "type": "null"
               }
             ],
-            "description": "The latest target. Its effectiveFrom is after this week when a change waits for next week. Empty for quitting and one-off goals."
+            "description": "The latest target, in force from this week on (and so next week too once it's open). Empty for quitting and one-off goals."
           }
         },
         "required": [
@@ -1514,6 +1514,25 @@
         "title": "PlanAspiration",
         "type": "object"
       },
+      "PlanNextWeekChoice": {
+        "properties": {
+          "planNextWeek": {
+            "enum": [
+              "whenWeekStarts",
+              "sundayEvening",
+              "saturdayMorning",
+              "fridayEvening"
+            ],
+            "title": "Plannextweek",
+            "type": "string"
+          }
+        },
+        "required": [
+          "planNextWeek"
+        ],
+        "title": "PlanNextWeekChoice",
+        "type": "object"
+      },
       "Progress": {
         "description": "\"2 of 6\": the goal's milestones plus one for the goal. A reached goal counts complete:\nmilestones never checked in were passed on the way.",
         "properties": {
@@ -1898,7 +1917,7 @@
                 "type": "null"
               }
             ],
-            "description": "The goal's sessions in the week its target applies to first (this week, or next week once it's open), after the save: one a day, so fewer than the target when only part of the week is left. A dropped one still counts; one deleted, or taken off by a lower target, doesn't. Empty without a target, or when the goal isn't active.",
+            "description": "The goal's sessions this week, after the save: one a day, so fewer than the target when only part of the week is left. A dropped one still counts; one deleted, or taken off by a lower target, doesn't. Empty without a target, or when the goal isn't active.",
             "title": "Sessionsthisweek"
           },
           "slipped": {
@@ -1939,7 +1958,7 @@
                 "type": "null"
               }
             ],
-            "description": "The latest target. Its effectiveFrom is after this week when a change waits for next week. Empty for quitting and one-off goals."
+            "description": "The latest target, in force from this week on (and so next week too once it's open). Empty for quitting and one-off goals."
           }
         },
         "required": [
@@ -1990,9 +2009,10 @@
         "type": "object"
       },
       "Settings": {
-        "description": "The person's one setting. It sets the cap the week read marks each day against\n(ADR-013); nothing resets it or suggests changing it.",
+        "description": "The person's settings. Nothing resets them or suggests changing them.",
         "properties": {
           "intensity": {
+            "description": "Sets the cap the week read marks each day against (ADR-013).",
             "enum": [
               "easingOff",
               "normal",
@@ -2000,10 +2020,22 @@
             ],
             "title": "Intensity",
             "type": "string"
+          },
+          "planNextWeek": {
+            "description": "If the person hasn't planned next week, when it opens on its own: when the week starts (Monday), Sunday at 6 p.m., Saturday at 7 a.m. or Friday at 6 p.m., by the phone's clock.",
+            "enum": [
+              "whenWeekStarts",
+              "sundayEvening",
+              "saturdayMorning",
+              "fridayEvening"
+            ],
+            "title": "Plannextweek",
+            "type": "string"
           }
         },
         "required": [
-          "intensity"
+          "intensity",
+          "planNextWeek"
         ],
         "title": "Settings",
         "type": "object"
@@ -2499,7 +2531,7 @@
         "description": "The plan read (ADR-010). The phone keeps it and draws Today, any day and the bank\nfrom it.",
         "properties": {
           "checkIns": {
-            "description": "Milestones dated in the week that aren't hit yet, under active goals, by day. Never counted.",
+            "description": "Milestones dated in the week's days (`days`) that aren't hit yet, under active goals, by day. Never counted.",
             "items": {
               "$ref": "#/components/schemas/CheckInDate"
             },
@@ -2510,7 +2542,7 @@
             "$ref": "#/components/schemas/WeekCounts"
           },
           "days": {
-            "description": "Monday to Sunday, each with the full-day mark.",
+            "description": "Monday to Sunday, each with the full-day mark. After a wrap-up before Sunday, the next week starts earlier: the old week's remaining days, from the wrap-up day, belong to it, and a task put on one is in this week.",
             "items": {
               "$ref": "#/components/schemas/DayMark"
             },
@@ -2518,7 +2550,7 @@
             "type": "array"
           },
           "deadlines": {
-            "description": "Active goals whose deadline falls in the week, by day. Never counted.",
+            "description": "Active goals whose deadline falls in the week's days (`days`), by day. Never counted.",
             "items": {
               "$ref": "#/components/schemas/GoalDeadline"
             },
@@ -2562,7 +2594,7 @@
             "description": "The current week's read only: the next open task added by hand set to a day, or else due, after today and through Coming up's last week. Earliest by its day, then time. Empty in every other week's read, and when there's none."
           },
           "nextWeekOpen": {
-            "description": "Next week has been opened (from Sunday evening).",
+            "description": "Next week has been opened: by the person, or at the time they chose.",
             "title": "Nextweekopen",
             "type": "boolean"
           },
@@ -2574,8 +2606,21 @@
             "title": "Occurrences",
             "type": "array"
           },
+          "plannedOn": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Next week only: the day it was opened ahead of its start, by the person or at the time they chose. Empty for every other week, and before it's opened.",
+            "title": "Plannedon"
+          },
           "quittingGoals": {
-            "description": "Every active quitting goal started by the week's end, with its days.",
+            "description": "Every active quitting goal started by the week's end, with its days (from the first of `days`).",
             "items": {
               "$ref": "#/components/schemas/WeekQuitGoal"
             },
@@ -2611,6 +2656,7 @@
           "status",
           "isCurrent",
           "nextWeekOpen",
+          "plannedOn",
           "firstWeek",
           "tasks",
           "goals",
@@ -5857,6 +5903,56 @@
         ]
       }
     },
+    "/api/settings/plan-next-week": {
+      "put": {
+        "description": "When next week opens on its own if the person hasn't planned it. A moment already\npast this week opens it on the next request.",
+        "operationId": "setPlanNextWeek",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanNextWeekChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Set Plan Next Week",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
     "/api/sign-in/code": {
       "post": {
         "description": "Spends a one-time code; returns the options for the browser to make a passkey.",
@@ -7131,6 +7227,77 @@
         "summary": "Get Week",
         "tags": [
           "tasks"
+        ]
+      }
+    },
+    "/api/weeks/{week}/open": {
+      "post": {
+        "description": "Opens next week now, on any day of the current week: its recurring work is placed, as\nwhen the week opens on its own, and this week is untouched. Only next week; sent again,\nit returns the week as it is.",
+        "operationId": "planNextWeek",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "week",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Week",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-time-zone",
+            "required": true,
+            "schema": {
+              "title": "X-Time-Zone",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Week"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "The rules don't allow this change."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Plan Next Week",
+        "tags": [
+          "weeks"
         ]
       }
     },

@@ -376,7 +376,7 @@ CREATE TABLE public.task_weeks (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
-    CONSTRAINT task_weeks_day_in_week CHECK (((planned_day >= week) AND (planned_day <= (week + 6)))),
+    CONSTRAINT task_weeks_day_in_week CHECK (((planned_day >= (week - 7)) AND (planned_day <= (week + 6)))),
     CONSTRAINT task_weeks_outcome_check CHECK ((outcome = ANY (ARRAY['done'::text, 'rolled_over'::text, 'lapsed'::text, 'dropped'::text, 'set_aside'::text]))),
     CONSTRAINT task_weeks_placed_on_a_day CHECK (((NOT placed_by_hand) OR (planned_day IS NOT NULL))),
     CONSTRAINT task_weeks_week_is_monday CHECK ((EXTRACT(isodow FROM week) = (1)::numeric))
@@ -457,8 +457,12 @@ CREATE TABLE public.users (
     deleted_at timestamp with time zone,
     closed_through_week date,
     name text,
+    plan_next_week text DEFAULT 'when_week_starts'::text NOT NULL,
+    next_week_opened_on date,
+    wrapped_up_on date,
     CONSTRAINT users_intensity_check CHECK ((intensity = ANY (ARRAY['going_hard'::text, 'normal'::text, 'easing_off'::text]))),
-    CONSTRAINT users_name_check CHECK ((name ~ '^[a-z0-9][a-z0-9-]{0,39}$'::text))
+    CONSTRAINT users_name_check CHECK ((name ~ '^[a-z0-9][a-z0-9-]{0,39}$'::text)),
+    CONSTRAINT users_plan_next_week_check CHECK ((plan_next_week = ANY (ARRAY['when_week_starts'::text, 'sunday_evening'::text, 'saturday_morning'::text, 'friday_evening'::text])))
 );
 
 
@@ -1229,4 +1233,6 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261201000100'),
     ('20261205000000'),
     ('20261205000100'),
-    ('20261207000000');
+    ('20261207000000'),
+    ('20261207100000'),
+    ('20261207100100');

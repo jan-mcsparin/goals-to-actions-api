@@ -54,5 +54,8 @@ def test_an_invited_tester_signs_in_and_their_first_week_opens(
         text("select planned_through_week, intensity from users where id = :id"), {"id": user_id}
     ).one()
     assert (planned.planned_through_week.isoformat(), planned.intensity) == ("2026-11-16", "normal")
-    assert client.get("/api/settings").json() == {"intensity": "normal"}
+    assert client.get("/api/settings").json() == {
+        "intensity": "normal",
+        "planNextWeek": "whenWeekStarts",
+    }
     assert client.get("/api/aspirations").json() == {"aspirations": []}

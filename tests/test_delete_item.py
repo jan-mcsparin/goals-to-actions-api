@@ -18,6 +18,9 @@ from tests.test_item_tasks import NEXT_WEEK, SUNDAY_EVENING, WEDNESDAY, WEEK, it
 from tests.test_recurring_items import add_item_for, create, item, listed
 from tests.test_task_moves import drop
 
+# Written when next week always opened at 6 p.m. on Sunday.
+pytestmark = pytest.mark.usefixtures("sunday_opening")
+
 MONDAY_MORNING = datetime(2026, 11, 23, 16, 0, tzinfo=UTC)  # 9 a.m. in Denver
 
 

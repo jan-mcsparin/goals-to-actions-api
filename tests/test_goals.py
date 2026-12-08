@@ -195,7 +195,7 @@ def test_an_id_already_another_users_is_not_allowed(
     assert response.status_code == 409
 
 
-def test_once_next_week_is_open_the_first_target_starts_next_week(
+def test_once_next_week_is_open_the_first_target_still_starts_this_week(
     goals_client: TestClient, connection: Connection
 ) -> None:
     next_week = week_of(today()) + timedelta(weeks=1)
@@ -206,7 +206,7 @@ def test_once_next_week_is_open_the_first_target_starts_next_week(
 
     goal = create_goal(goals_client, lifting())
 
-    assert goal["weeklyTarget"]["effectiveFrom"] == next_week.isoformat()
+    assert goal["weeklyTarget"]["effectiveFrom"] == week_of(today()).isoformat()
 
 
 def test_create_needs_the_time_zone(client: TestClient) -> None:
@@ -448,7 +448,7 @@ def test_a_change_this_week_replaces_this_weeks_target(
     assert target_rows(connection, goal["id"]) == [(week_of(today()), 4)]
 
 
-def test_once_next_week_is_open_a_change_starts_next_week(
+def test_once_next_week_is_open_a_change_still_starts_this_week(
     goals_client: TestClient, connection: Connection
 ) -> None:
     goal = create_goal(goals_client, lifting())
@@ -460,8 +460,8 @@ def test_once_next_week_is_open_a_change_starts_next_week(
 
     changed = set_target(goals_client, goal["id"], FOUR_RUNS).json()
 
-    assert changed["weeklyTarget"]["effectiveFrom"] == next_week.isoformat()
-    assert target_rows(connection, goal["id"]) == [(week_of(today()), 3), (next_week, 4)]
+    assert changed["weeklyTarget"]["effectiveFrom"] == week_of(today()).isoformat()
+    assert target_rows(connection, goal["id"]) == [(week_of(today()), 4)]
 
 
 def test_last_weeks_target_is_kept(goals_client: TestClient, connection: Connection) -> None:

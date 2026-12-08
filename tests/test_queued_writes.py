@@ -20,6 +20,9 @@ from tests.test_task_moves import this_week
 from tests.test_tasks import add_task, open_next_week
 from tests.test_wrap_up import NEXT_WEEK, SUNDAY_EVENING, WEEK
 
+# Written when next week always opened at 6 p.m. on Sunday.
+pytestmark = pytest.mark.usefixtures("sunday_opening")
+
 Send = Callable[[TestClient, str, str, str], Any]
 
 
@@ -215,7 +218,7 @@ def test_an_add_onto_a_past_day_lands_in_the_current_weeks_bank(
     assert (task["week"], task["plannedDay"]) == (this_week().isoformat(), None)
 
 
-def test_an_add_onto_today_after_a_wrap_up_lands_in_the_new_weeks_bank(
+def test_an_add_onto_today_after_a_wrap_up_lands_on_today_in_the_new_week(
     tasks_client: TestClient, fixed_clock: FixedClock
 ) -> None:
     fixed_clock.instant = SUNDAY_EVENING
@@ -224,7 +227,7 @@ def test_an_add_onto_today_after_a_wrap_up_lands_in_the_new_weeks_bank(
 
     task = add_task(tasks_client, day="2026-11-22")
 
-    assert (task["week"], task["plannedDay"]) == (NEXT_WEEK.isoformat(), None)
+    assert (task["week"], task["plannedDay"]) == (NEXT_WEEK.isoformat(), "2026-11-22")
 
 
 # A task no longer open

@@ -29,6 +29,9 @@ from tests.test_recurring_items import item
 from tests.test_task_moves import this_week
 from tests.test_wrap_up import SUNDAY_EVENING
 
+# Written when next week always opened at 6 p.m. on Sunday.
+pytestmark = pytest.mark.usefixtures("sunday_opening")
+
 Request = tuple[str, str, dict[str, Any] | None]
 
 
@@ -389,11 +392,19 @@ def wrap_up_week(given: Given) -> Request:
     return "POST", f"/api/weeks/{this_week().isoformat()}/wrap-up", None
 
 
+def plan_next_week(given: Given) -> Request:
+    return "POST", f"/api/weeks/{(this_week() + timedelta(weeks=1)).isoformat()}/open", None
+
+
 # Settings
 
 
 def set_intensity(given: Given) -> Request:
     return "PUT", "/api/settings/intensity", {"intensity": "goingHard"}
+
+
+def set_plan_next_week(given: Given) -> Request:
+    return "PUT", "/api/settings/plan-next-week", {"planNextWeek": "fridayEvening"}
 
 
 # Sign-in
@@ -449,7 +460,9 @@ CASES: dict[str, Arrange] = {
     "answerStillMatters": answer_still_matters,
     "deleteTask": delete_task,
     "wrapUpWeek": wrap_up_week,
+    "planNextWeek": plan_next_week,
     "setIntensity": set_intensity,
+    "setPlanNextWeek": set_plan_next_week,
     "signOut": sign_out,
 }
 

@@ -12,6 +12,9 @@ from sqlalchemy import Connection, text
 from tests.conftest import FixedClock
 from tests.test_goals import ZONE
 
+# Written when next week always opened at 6 p.m. on Sunday.
+pytestmark = pytest.mark.usefixtures("sunday_opening")
+
 WEEK = date(2026, 11, 16)
 NEXT_WEEK = date(2026, 11, 23)
 # 7 p.m. in Denver on Sunday 22 Nov 2026.
@@ -68,7 +71,7 @@ def test_after_a_wrap_up_next_weeks_tasks_can_be_checked_off(tasks_client: TestC
     assert done.status_code == 200, done.text
 
 
-def test_a_task_added_to_today_after_a_wrap_up_goes_to_next_weeks_bank(
+def test_a_task_added_to_today_after_a_wrap_up_lands_on_today_in_the_new_week(
     tasks_client: TestClient,
 ) -> None:
     tasks_client.get(f"/api/weeks/{NEXT_WEEK}")
@@ -76,7 +79,7 @@ def test_a_task_added_to_today_after_a_wrap_up_goes_to_next_weeks_bank(
 
     task = add_task(tasks_client, day="2026-11-22")
 
-    assert (task["week"], task["plannedDay"]) == (NEXT_WEEK.isoformat(), None)
+    assert (task["week"], task["plannedDay"]) == (NEXT_WEEK.isoformat(), "2026-11-22")
 
 
 def test_before_next_week_is_open_it_is_refused(

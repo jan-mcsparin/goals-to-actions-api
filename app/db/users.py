@@ -18,7 +18,8 @@ insert into users (id, name) values (:p1, :p2)
 
 
 GET_USER = """-- name: get_user \\:one
-select id, intensity, time_zone, planned_through_week, closed_through_week, created_at, updated_at
+select id, intensity, time_zone, planned_through_week, closed_through_week, plan_next_week,
+  next_week_opened_on, wrapped_up_on, created_at, updated_at
 from users
 where id = :p1 and deleted_at is null
 """
@@ -30,6 +31,9 @@ class GetUserRow(pydantic.BaseModel):
     time_zone: Optional[str]
     planned_through_week: Optional[datetime.date]
     closed_through_week: Optional[datetime.date]
+    plan_next_week: str
+    next_week_opened_on: Optional[datetime.date]
+    wrapped_up_on: Optional[datetime.date]
     created_at: datetime.datetime
     updated_at: datetime.datetime
 
@@ -68,7 +72,8 @@ for update
 SET_CLOSED_THROUGH_WEEK = """-- name: set_closed_through_week \\:one
 update users set closed_through_week = :p2
 where id = :p1 and deleted_at is null
-returning id, intensity, time_zone, planned_through_week, closed_through_week, created_at, updated_at
+returning id, intensity, time_zone, planned_through_week, closed_through_week, plan_next_week,
+  next_week_opened_on, wrapped_up_on, created_at, updated_at
 """
 
 
@@ -78,6 +83,9 @@ class SetClosedThroughWeekRow(pydantic.BaseModel):
     time_zone: Optional[str]
     planned_through_week: Optional[datetime.date]
     closed_through_week: Optional[datetime.date]
+    plan_next_week: str
+    next_week_opened_on: Optional[datetime.date]
+    wrapped_up_on: Optional[datetime.date]
     created_at: datetime.datetime
     updated_at: datetime.datetime
 
@@ -85,7 +93,8 @@ class SetClosedThroughWeekRow(pydantic.BaseModel):
 SET_INTENSITY = """-- name: set_intensity \\:one
 update users set intensity = :p2
 where id = :p1 and deleted_at is null
-returning id, intensity, time_zone, planned_through_week, closed_through_week, created_at, updated_at
+returning id, intensity, time_zone, planned_through_week, closed_through_week, plan_next_week,
+  next_week_opened_on, wrapped_up_on, created_at, updated_at
 """
 
 
@@ -95,6 +104,36 @@ class SetIntensityRow(pydantic.BaseModel):
     time_zone: Optional[str]
     planned_through_week: Optional[datetime.date]
     closed_through_week: Optional[datetime.date]
+    plan_next_week: str
+    next_week_opened_on: Optional[datetime.date]
+    wrapped_up_on: Optional[datetime.date]
+    created_at: datetime.datetime
+    updated_at: datetime.datetime
+
+
+SET_NEXT_WEEK_OPENED_ON = """-- name: set_next_week_opened_on \\:exec
+update users set next_week_opened_on = :p2
+where id = :p1 and deleted_at is null
+"""
+
+
+SET_PLAN_NEXT_WEEK = """-- name: set_plan_next_week \\:one
+update users set plan_next_week = :p2
+where id = :p1 and deleted_at is null
+returning id, intensity, time_zone, planned_through_week, closed_through_week, plan_next_week,
+  next_week_opened_on, wrapped_up_on, created_at, updated_at
+"""
+
+
+class SetPlanNextWeekRow(pydantic.BaseModel):
+    id: uuid.UUID
+    intensity: str
+    time_zone: Optional[str]
+    planned_through_week: Optional[datetime.date]
+    closed_through_week: Optional[datetime.date]
+    plan_next_week: str
+    next_week_opened_on: Optional[datetime.date]
+    wrapped_up_on: Optional[datetime.date]
     created_at: datetime.datetime
     updated_at: datetime.datetime
 
@@ -102,7 +141,8 @@ class SetIntensityRow(pydantic.BaseModel):
 SET_PLANNED_THROUGH_WEEK = """-- name: set_planned_through_week \\:one
 update users set planned_through_week = :p2
 where id = :p1 and deleted_at is null
-returning id, intensity, time_zone, planned_through_week, closed_through_week, created_at, updated_at
+returning id, intensity, time_zone, planned_through_week, closed_through_week, plan_next_week,
+  next_week_opened_on, wrapped_up_on, created_at, updated_at
 """
 
 
@@ -112,6 +152,9 @@ class SetPlannedThroughWeekRow(pydantic.BaseModel):
     time_zone: Optional[str]
     planned_through_week: Optional[datetime.date]
     closed_through_week: Optional[datetime.date]
+    plan_next_week: str
+    next_week_opened_on: Optional[datetime.date]
+    wrapped_up_on: Optional[datetime.date]
     created_at: datetime.datetime
     updated_at: datetime.datetime
 
@@ -119,7 +162,8 @@ class SetPlannedThroughWeekRow(pydantic.BaseModel):
 SET_TIME_ZONE = """-- name: set_time_zone \\:one
 update users set time_zone = :p2
 where id = :p1 and deleted_at is null
-returning id, intensity, time_zone, planned_through_week, closed_through_week, created_at, updated_at
+returning id, intensity, time_zone, planned_through_week, closed_through_week, plan_next_week,
+  next_week_opened_on, wrapped_up_on, created_at, updated_at
 """
 
 
@@ -129,8 +173,17 @@ class SetTimeZoneRow(pydantic.BaseModel):
     time_zone: Optional[str]
     planned_through_week: Optional[datetime.date]
     closed_through_week: Optional[datetime.date]
+    plan_next_week: str
+    next_week_opened_on: Optional[datetime.date]
+    wrapped_up_on: Optional[datetime.date]
     created_at: datetime.datetime
     updated_at: datetime.datetime
+
+
+SET_WRAPPED_UP_ON = """-- name: set_wrapped_up_on \\:exec
+update users set wrapped_up_on = :p2
+where id = :p1 and deleted_at is null
+"""
 
 
 class Querier:
@@ -150,8 +203,11 @@ class Querier:
             time_zone=row[2],
             planned_through_week=row[3],
             closed_through_week=row[4],
-            created_at=row[5],
-            updated_at=row[6],
+            plan_next_week=row[5],
+            next_week_opened_on=row[6],
+            wrapped_up_on=row[7],
+            created_at=row[8],
+            updated_at=row[9],
         )
 
     def get_user_by_name(self, *, name: Optional[str]) -> Optional[GetUserByNameRow]:
@@ -185,8 +241,11 @@ class Querier:
             time_zone=row[2],
             planned_through_week=row[3],
             closed_through_week=row[4],
-            created_at=row[5],
-            updated_at=row[6],
+            plan_next_week=row[5],
+            next_week_opened_on=row[6],
+            wrapped_up_on=row[7],
+            created_at=row[8],
+            updated_at=row[9],
         )
 
     def set_intensity(self, *, id: uuid.UUID, intensity: str) -> Optional[SetIntensityRow]:
@@ -199,8 +258,31 @@ class Querier:
             time_zone=row[2],
             planned_through_week=row[3],
             closed_through_week=row[4],
-            created_at=row[5],
-            updated_at=row[6],
+            plan_next_week=row[5],
+            next_week_opened_on=row[6],
+            wrapped_up_on=row[7],
+            created_at=row[8],
+            updated_at=row[9],
+        )
+
+    def set_next_week_opened_on(self, *, id: uuid.UUID, next_week_opened_on: Optional[datetime.date]) -> None:
+        self._conn.execute(sqlalchemy.text(SET_NEXT_WEEK_OPENED_ON), {"p1": id, "p2": next_week_opened_on})
+
+    def set_plan_next_week(self, *, id: uuid.UUID, plan_next_week: str) -> Optional[SetPlanNextWeekRow]:
+        row = self._conn.execute(sqlalchemy.text(SET_PLAN_NEXT_WEEK), {"p1": id, "p2": plan_next_week}).first()
+        if row is None:
+            return None
+        return SetPlanNextWeekRow(
+            id=row[0],
+            intensity=row[1],
+            time_zone=row[2],
+            planned_through_week=row[3],
+            closed_through_week=row[4],
+            plan_next_week=row[5],
+            next_week_opened_on=row[6],
+            wrapped_up_on=row[7],
+            created_at=row[8],
+            updated_at=row[9],
         )
 
     def set_planned_through_week(self, *, id: uuid.UUID, planned_through_week: Optional[datetime.date]) -> Optional[SetPlannedThroughWeekRow]:
@@ -213,8 +295,11 @@ class Querier:
             time_zone=row[2],
             planned_through_week=row[3],
             closed_through_week=row[4],
-            created_at=row[5],
-            updated_at=row[6],
+            plan_next_week=row[5],
+            next_week_opened_on=row[6],
+            wrapped_up_on=row[7],
+            created_at=row[8],
+            updated_at=row[9],
         )
 
     def set_time_zone(self, *, id: uuid.UUID, time_zone: Optional[str]) -> Optional[SetTimeZoneRow]:
@@ -227,6 +312,12 @@ class Querier:
             time_zone=row[2],
             planned_through_week=row[3],
             closed_through_week=row[4],
-            created_at=row[5],
-            updated_at=row[6],
+            plan_next_week=row[5],
+            next_week_opened_on=row[6],
+            wrapped_up_on=row[7],
+            created_at=row[8],
+            updated_at=row[9],
         )
+
+    def set_wrapped_up_on(self, *, id: uuid.UUID, wrapped_up_on: Optional[datetime.date]) -> None:
+        self._conn.execute(sqlalchemy.text(SET_WRAPPED_UP_ON), {"p1": id, "p2": wrapped_up_on})

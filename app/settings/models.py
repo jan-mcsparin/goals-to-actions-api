@@ -1,5 +1,7 @@
 from typing import Literal
 
+from pydantic import Field
+
 from app.schemas import ApiModel
 
 Intensity = Literal["easingOff", "normal", "goingHard"]
@@ -15,16 +17,42 @@ INTENSITY_IN_JSON: dict[str, Intensity] = {
 }
 
 
-class Settings(ApiModel):
-    """The person's one setting. It sets the cap the week read marks each day against
-    (ADR-013); nothing resets it or suggests changing it."""
+PlanNextWeek = Literal["whenWeekStarts", "sundayEvening", "saturdayMorning", "fridayEvening"]
 
-    intensity: Intensity
+PLAN_NEXT_WEEK_IN_DATABASE: dict[PlanNextWeek, str] = {
+    "whenWeekStarts": "when_week_starts",
+    "sundayEvening": "sunday_evening",
+    "saturdayMorning": "saturday_morning",
+    "fridayEvening": "friday_evening",
+}
+PLAN_NEXT_WEEK_IN_JSON: dict[str, PlanNextWeek] = {
+    stored: sent for sent, stored in PLAN_NEXT_WEEK_IN_DATABASE.items()
+}
+
+
+class Settings(ApiModel):
+    """The person's settings. Nothing resets them or suggests changing them."""
+
+    intensity: Intensity = Field(
+        description="Sets the cap the week read marks each day against (ADR-013)."
+    )
+    plan_next_week: PlanNextWeek = Field(
+        description="If the person hasn't planned next week, when it opens on its own: when "
+        "the week starts (Monday), Sunday at 6 p.m., Saturday at 7 a.m. or Friday at 6 p.m., "
+        "by the phone's clock."
+    )
 
     @classmethod
-    def from_stored(cls, intensity: str) -> Settings:
-        return cls(intensity=INTENSITY_IN_JSON[intensity])
+    def from_stored(cls, intensity: str, plan_next_week: str) -> Settings:
+        return cls(
+            intensity=INTENSITY_IN_JSON[intensity],
+            plan_next_week=PLAN_NEXT_WEEK_IN_JSON[plan_next_week],
+        )
 
 
 class IntensityChoice(ApiModel):
     intensity: Intensity
+
+
+class PlanNextWeekChoice(ApiModel):
+    plan_next_week: PlanNextWeek

@@ -4,6 +4,7 @@
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,6 +13,7 @@ from sqlalchemy import Connection, text
 from app.config import FIXED_USER_ID
 from tests.conftest import FixedClock
 from tests.test_goals import ZONE, create_goal, lifting
+from tests.test_item_edits import edit
 from tests.test_recurring_items import create, item
 
 WEEK = date(2026, 11, 16)
@@ -231,3 +233,74 @@ def test_a_target_set_for_next_week_before_this_rule_gives_way(
         {"goal": lifting_planned, "week": WEEK},
     )
     assert later.scalar_one() == 0
+
+
+# With next week planned on Wednesday, what already acts on both open weeks keeps doing so
+# for the rest of the week; nothing placed by hand moves.
+
+
+def item_days(client: TestClient, week: date) -> list[str | None]:
+    return [
+        task["plannedDay"]
+        for task in read(client, week)["tasks"]
+        if task["origin"] == "recurringItem"
+    ]
+
+
+def test_a_goal_made_after_planning_gets_sessions_in_both_weeks(plan_client: TestClient) -> None:
+    plan_next_week(plan_client)
+
+    create_goal(plan_client, lifting())
+
+    assert len(target_sessions(plan_client, WEEK)) == 3
+    assert len(target_sessions(plan_client, NEXT_WEEK)) == 3
+
+
+def test_an_item_made_after_planning_has_a_task_in_both_weeks(plan_client: TestClient) -> None:
+    plan_next_week(plan_client)
+
+    create(plan_client, weekly("Water the plants", "friday"))
+
+    assert item_days(plan_client, WEEK) == ["2026-11-20"]
+    assert item_days(plan_client, NEXT_WEEK) == ["2026-11-27"]
+
+
+def test_an_item_edited_after_planning_moves_in_both_weeks(plan_client: TestClient) -> None:
+    created = create(plan_client, weekly("Water the plants", "thursday"))
+    plan_next_week(plan_client)
+
+    edit(plan_client, created, schedule={"kind": "weekly", "weekday": "saturday"})
+
+    assert item_days(plan_client, WEEK) == ["2026-11-21"]
+    assert item_days(plan_client, NEXT_WEEK) == ["2026-11-28"]
+
+
+def test_a_pause_and_a_resume_after_planning_act_on_both_weeks(
+    plan_client: TestClient, lifting_planned: str
+) -> None:
+    assert plan_client.post(f"/api/goals/{lifting_planned}/pause").status_code == 200
+    assert (target_sessions(plan_client, WEEK), target_sessions(plan_client, NEXT_WEEK)) == ([], [])
+
+    assert plan_client.post(f"/api/goals/{lifting_planned}/resume").status_code == 200
+    assert len(target_sessions(plan_client, WEEK)) == 3
+    assert len(target_sessions(plan_client, NEXT_WEEK)) == 3
+
+
+def test_a_task_placed_by_hand_in_next_week_stays_on_its_day(plan_client: TestClient) -> None:
+    plan_next_week(plan_client)
+    added = plan_client.put(
+        f"/api/tasks/{uuid4()}", json={"title": "Call the dentist", "day": "2026-11-24"}
+    ).json()
+
+    create_goal(plan_client, lifting())
+    create(
+        plan_client,
+        item(
+            name="Stretch",
+            schedule={"kind": "flexible", "times": 6, "period": "week"},
+            startsOn=WEDNESDAY,
+        ),
+    )
+
+    tasks = {task["id"]: task for task in read(plan_client, NEXT_WEEK)["tasks"]}
+    assert tasks[added["id"]]["plannedDay"] == "2026-11-24"

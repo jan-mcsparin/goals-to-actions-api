@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 from app.turnover.due import (
     ItemSchedule,
     ending,
+    fixed_days,
     goal_slots,
     item_slots,
     last_week_of_period,
@@ -39,7 +40,11 @@ def test_a_goal_that_started_earlier_gets_its_full_target() -> None:
 
 
 def weekly(weekday: int, starts_on: date = STARTS) -> ItemSchedule:
-    return ItemSchedule("weekly", starts_on, weekday=weekday)
+    return ItemSchedule("weekly", starts_on, weekdays=(weekday,))
+
+
+def days(*weekdays: int, starts_on: date = STARTS) -> ItemSchedule:
+    return ItemSchedule("weekly", starts_on, weekdays=weekdays)
 
 
 def test_a_weekly_item_is_due_once_a_week() -> None:
@@ -55,8 +60,47 @@ def test_a_weekly_item_waits_for_its_first_matching_day() -> None:
     ]
 
 
+def test_an_item_on_several_weekdays_has_a_task_for_each_day() -> None:
+    assert fixed_days(days(1, 4), MON) == {1: MON, 2: date(2026, 11, 19)}
+    assert item_slots(days(1, 4), MON, MON) == [(MON, 1), (MON, 2)]
+    every_day = days(1, 2, 3, 4, 5, 6, 7)
+    assert item_slots(every_day, MON, MON) == [(MON, n) for n in range(1, 8)]
+
+
+def test_a_start_midweek_drops_the_earlier_days_and_keeps_the_numbers() -> None:
+    wednesday_start = date(2026, 11, 18)
+    assert item_slots(days(1, 4, 6, starts_on=wednesday_start), MON, MON) == [
+        (MON, 2),
+        (MON, 3),
+    ]
+
+
 def monthly(day: int, starts_on: date = STARTS) -> ItemSchedule:
     return ItemSchedule("monthly", starts_on, day_of_month=day)
+
+
+def test_a_day_past_the_months_end_is_its_last_day() -> None:
+    def day_of(day: int, week: date) -> date | None:
+        return fixed_days(monthly(day), week).get(1)
+
+    # Feb 2026 has 28 days; Feb 2028 has 29; April 30; December 31.
+    assert day_of(31, date(2026, 2, 23)) == date(2026, 2, 28)
+    assert day_of(30, date(2026, 2, 23)) == date(2026, 2, 28)
+    assert day_of(29, date(2026, 2, 23)) == date(2026, 2, 28)
+    assert day_of(31, date(2028, 2, 28)) == date(2028, 2, 29)
+    assert day_of(29, date(2028, 2, 28)) == date(2028, 2, 29)
+    assert day_of(31, date(2026, 4, 27)) == date(2026, 4, 30)
+    assert day_of(30, date(2026, 4, 27)) == date(2026, 4, 30)
+    assert day_of(31, date(2026, 12, 28)) == date(2026, 12, 31)
+    assert day_of(30, date(2026, 12, 28)) == date(2026, 12, 30)
+
+
+def test_a_week_across_a_months_end_holds_that_months_last_day_once() -> None:
+    week = date(2026, 11, 30)  # Nov 30 to Dec 6
+    assert fixed_days(monthly(31), week) == {1: date(2026, 11, 30)}
+    assert fixed_days(monthly(30), week) == {1: date(2026, 11, 30)}
+    assert fixed_days(monthly(31), date(2026, 11, 23)) == {}
+    assert fixed_days(monthly(1), week) == {1: date(2026, 12, 1)}
 
 
 def test_a_monthly_item_is_due_in_the_week_its_day_falls_in() -> None:

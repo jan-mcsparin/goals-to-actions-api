@@ -5,6 +5,7 @@ and which of that period's tasks it is (session 2 of 3). The pair is unique per 
 item, so a week can't be filled twice. Callers read what exists first and make only the
 pairs that are missing."""
 
+import calendar
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, tzinfo
 from typing import Literal
@@ -17,11 +18,12 @@ Ending = Literal["rolls_over", "lapses"]
 
 @dataclass(frozen=True)
 class ItemSchedule:
-    """A recurring item's schedule, as the table keeps it. Weekdays run 1 (Monday) to 7."""
+    """A recurring item's schedule, as the table keeps it. Weekdays run 1 (Monday) to 7, in
+    week order."""
 
     kind: Literal["weekly", "monthly", "flexible"]
     starts_on: date
-    weekday: int | None = None
+    weekdays: tuple[int, ...] = ()
     day_of_month: int | None = None
     times: int | None = None
     period: Literal["week", "two_weeks", "month"] | None = None
@@ -63,8 +65,11 @@ def item_slots(item: ItemSchedule, week: date, first_day: date) -> list[Slot]:
     A flexible item's period task is the same for each week of the period, so a caller
     that skips what exists makes it once."""
     if item.kind in ("weekly", "monthly"):
-        day = fixed_day(item.kind, item.weekday, item.day_of_month, week)
-        return [(week, 1)] if day is not None and day >= item.starts_on else []
+        return [
+            (week, number)
+            for number, day in fixed_days(item, week).items()
+            if day >= item.starts_on
+        ]
     assert item.times is not None and item.period is not None
     if week < week_of(item.starts_on):
         return []
@@ -91,19 +96,22 @@ def expected_item_tasks(item: ItemSchedule, week: date) -> int:
     return len(slots) if first_week == {week} else 0
 
 
-def fixed_day(
-    kind: str | None, weekday: int | None, day_of_month: int | None, week: date
-) -> date | None:
-    """A weekly or monthly item's day in `week`, or `None` if it has none there (a monthly
-    item's day falls in one week of the month)."""
-    if kind == "weekly" and weekday is not None:
-        return week + timedelta(days=weekday - 1)
-    if kind == "monthly":
+def fixed_days(item: ItemSchedule, week: date) -> dict[int, date]:
+    """A weekly or monthly item's days in `week`, by task number: a weekly item's Nth weekday
+    is its task N; a monthly item has task 1 in the week its day falls in, and none in the
+    others. A monthly day past a month's end is that month's last day."""
+    if item.kind == "weekly":
+        return {
+            number: week + timedelta(days=weekday - 1)
+            for number, weekday in enumerate(item.weekdays, start=1)
+        }
+    if item.kind == "monthly":
+        assert item.day_of_month is not None
         for offset in range(7):
             day = week + timedelta(days=offset)
-            if day.day == day_of_month:
-                return day
-    return None
+            if day.day == min(item.day_of_month, calendar.monthrange(day.year, day.month)[1]):
+                return {1: day}
+    return {}
 
 
 def period_start(item: ItemSchedule, week: date) -> date:

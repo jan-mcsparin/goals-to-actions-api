@@ -14,7 +14,7 @@ def schedule_of(item: models.RecurringItem) -> ItemSchedule:
     return ItemSchedule(
         item.schedule_kind,  # type: ignore[arg-type]
         item.starts_on,
-        weekday=item.weekdays[0] if item.weekdays else None,
+        weekdays=tuple(item.weekdays or ()),
         day_of_month=item.day_of_month,
         times=item.times,
         period=item.period,  # type: ignore[arg-type]

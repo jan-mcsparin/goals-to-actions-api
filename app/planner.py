@@ -12,7 +12,7 @@ from uuid import UUID
 from sqlalchemy import Connection
 
 from app.db import planner
-from app.turnover.due import fixed_day
+from app.turnover.due import ItemSchedule, fixed_days
 
 
 @dataclass(frozen=True)
@@ -140,11 +140,19 @@ def groups_of(
     return [
         Group(
             task_ids=tuple(row.task_id for row in rows),
-            fixed_day=fixed_day(
-                rows[0].item_kind,
-                rows[0].weekdays[0] if rows[0].weekdays else None,
-                rows[0].day_of_month,
-                week,
+            fixed_day=next(
+                iter(
+                    fixed_days(
+                        ItemSchedule(
+                            rows[0].item_kind,  # type: ignore[arg-type]
+                            rows[0].starts_on,
+                            weekdays=tuple(rows[0].weekdays or ()),
+                            day_of_month=rows[0].day_of_month,
+                        ),
+                        week,
+                    ).values()
+                ),
+                None,
             ),
             starts_on=rows[0].starts_on,
             earlier_days=tuple(

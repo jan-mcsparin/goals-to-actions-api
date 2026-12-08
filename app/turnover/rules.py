@@ -17,7 +17,7 @@ from app.tasks.rules import add_row, hide, set_outcome
 from app.turnover.due import (
     ItemSchedule,
     Slot,
-    fixed_day,
+    fixed_days,
     goal_slots,
     item_slots,
     next_week_opens_at,
@@ -245,7 +245,7 @@ def rework_item(
         result = rework(
             week_tasks_of(connection, user_id, item.id, week, before),
             item_slots(schedule, week, max(item.starts_on, week)),
-            fixed_day(item.schedule_kind, schedule.weekday, item.day_of_month, week),
+            next(iter(fixed_days(schedule, week).values()), None),
             today,
             item_slots_taken(connection, user_id, item.id),
         )

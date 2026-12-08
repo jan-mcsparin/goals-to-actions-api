@@ -4,7 +4,7 @@ Each task: failing test first, then the change; one commit. API: ruff, ruff form
 
 - [x] 1. API: migration (`weekdays smallint[]`, `day_of_month` to 31), queries, `sqlc generate`; table tests
 - [x] 2. API: the contract (`weekdays`, day 1–31), `openapi.json`; tests move to `weekdays`
-- [ ] 3. API: `due.fixed_days`, one slot per due day, month-end fallback; `test_due`
+- [x] 3. API: `due.fixed_days`, one slot per due day, month-end fallback; `test_due`
 - [ ] 4. API: planner a day per task; later weeks and Coming up one occurrence per day
 - [ ] 5. API: an edit matches tasks by day (`rework`)
 - [ ] Checkpoint 1: the API's four checks and dbmate up/down by a Sonnet agent

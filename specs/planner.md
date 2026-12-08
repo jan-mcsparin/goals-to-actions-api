@@ -109,3 +109,7 @@ From the design review (brief `design-review-round-1.md`, table F, C1). A goal a
 - **New recurring work is placed from today on** (Jan, 2026-12-04), so the days counted for making it and the days for placing it are the same: a 3-a-week goal added on Saturday makes and places Saturday and Sunday. `place_today_or_later` and `put_on_day` went, since the planner now covers a fixed-day task due today.
 - **`createGoal` and `setWeeklyTarget` return `SavedGoal`:** the goal plus `sessionsThisWeek`, its open and done sessions in the target's week, so the phone can say "2 of 3 fit in what's left of this week".
 - **The goal's page carries `sessionsThisWeek` too** (#81, 2026-12-05), so its Progress can say the same all week. Both count the sessions the goal made, a dropped one included (it fit, and its slot isn't filled again); one deleted as made by mistake is as if never made, and one taken off by a lower target leaves the count; neither counts for a goal that isn't active, whose sessions are set aside.
+
+## Changed by #76 (2026-12-07)
+
+Spec [`plan-next-week`](plan-next-week.md). Nothing in the planner changed. A week opened early by `planNextWeek` is placed from its Monday, as Sunday's opening was, and the planner never places on the days a wrap-up left before the current week's Monday (`place` keeps to the row's own week).

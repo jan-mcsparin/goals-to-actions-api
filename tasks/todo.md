@@ -10,5 +10,5 @@
 - [x] 7. Placing on leftover days after a mid-week wrap-up
 - [x] 8. The week read covers leftover days
 - [ ] Checkpoint: full checks by a Sonnet agent
-- [ ] 9. Contract and docs (API and parent repo)
+- [x] 9. Contract and docs (API and parent repo)
 - [ ] Checkpoint: review, then the PRs

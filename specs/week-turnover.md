@@ -113,3 +113,7 @@ Spec [`session-names`](session-names.md), from the design review (table F, H5).
 
 - **A session is named by its target** (`app/goals/sessions.py`): a count target's unit in the singular ("lifting sessions" → "Lifting session"), an amount target's goal label. Stored on the task when it's made, as before.
 - **A unit or kind change** (`setWeeklyTarget`) renames the target week's open sessions still titled what the old target named them. **A goal rename** (`updateGoal`) does the same in each open week whose target is an amount. A session renamed by hand, done, dropped or lapsed keeps its title; so do sessions made before this shipped.
+
+## Changed by #76 (2026-12-07)
+
+Spec [`plan-next-week`](plan-next-week.md). Next week opens on request (`planNextWeek`) on any day, or on its own per the person's setting (default: when it starts); the Sunday 6 p.m. opening is gone. Wrap-up works any day once next week is open, and the closed week's remaining days belong to the new current week. A target change takes effect in the current week, and in next week too once it's open.

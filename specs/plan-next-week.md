@@ -1,6 +1,6 @@
 # Spec: Plan next week on any day
 
-Status: draft, 2026-12-04; decisions 1 and 2 and the two `users` columns settled with Jan the same day. Checked against the code 2026-12-07 (after `task-edit` and `milestone-order`): decisions 1 and 2 made concrete, decisions 3 to 7 settled with Jan the same day (Saturday at 7 a.m.), and a third `users` column, `wrapped_up_on`, approved; finalised when its plan is written. Issue: [#76](https://github.com/jan-mcsparin/goals-to-actions-api/issues/76). From the brief [plan next week on any day](../../docs/briefs/plan-next-week-any-day.md) and [design review round 1](../../docs/briefs/design-review-round-1.md), part D. Changes ADR-009 (its "Revisited 2026-12-04" section). An addition to `week-turnover`, `planner` and `settings-sync`. The front end's [#118](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/118) ([`specs/118-plan-next-week.md`](../../web-frontend/specs/118-plan-next-week.md)) waits on it.
+Status: built 2026-12-07 (plan in `../tasks/plan.md`; what changed while building is under As built). Drafted 2026-12-04; decisions 1 and 2 and the two `users` columns settled with Jan the same day. Checked against the code 2026-12-07 (after `task-edit` and `milestone-order`): decisions 1 and 2 made concrete, decisions 3 to 7 settled with Jan the same day (Saturday at 7 a.m.), and a third `users` column, `wrapped_up_on`, approved; finalised when its plan is written. Issue: [#76](https://github.com/jan-mcsparin/goals-to-actions-api/issues/76). From the brief [plan next week on any day](../../docs/briefs/plan-next-week-any-day.md) and [design review round 1](../../docs/briefs/design-review-round-1.md), part D. Changes ADR-009 (its "Revisited 2026-12-04" section). An addition to `week-turnover`, `planner` and `settings-sync`. The front end's [#118](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/118) ([`specs/118-plan-next-week.md`](../../web-frontend/specs/118-plan-next-week.md)) waits on it.
 
 ## Objective
 
@@ -21,7 +21,7 @@ References: [`week-turnover`](week-turnover.md) (opening, closing, wrap-up, the 
    | `fridayEvening` | Friday 6 p.m. |
 
    All by the phone's clock, on the first request at or after that moment (no job, as ADR-009).
-3. **The setting** is a `users` column, `plan_next_week` (text with a check, default `when_week_starts`), read and set with intensity: `Settings` gains `planNextWeek`, and `PUT /settings/plan-next-week` (`choosePlanNextWeek`) sets it, like `chooseIntensity`. Written only when it changes, so a repeat leaves no trace.
+3. **The setting** is a `users` column, `plan_next_week` (text with a check, default `when_week_starts`), read and set with intensity: `Settings` gains `planNextWeek`, and `PUT /settings/plan-next-week` (`setPlanNextWeek`) sets it, like `setIntensity`. Written only when it changes, so a repeat leaves no trace.
 4. **When it was planned.** `users` gains `next_week_opened_on date`, set when a week opens ahead of its start (by request or by the setting). The week read gains `plannedOn` (that day, for next week only; empty otherwise) for the phone's note "Planned Tuesday."
 5. **An open next week stays in step.** What already acts on both open weeks (`weeks_in_play`: a new goal's sessions, a new, changed or turned-on recurring item, pause and resume, a new task's landing) keeps doing so, now for up to six days rather than one evening. Each gets a test with next week opened on a Tuesday. Hand placements never move (rule 6).
 6. **A target change** takes effect in the current week, and in next week too once it's open (decision 1). Today `set_weekly_target` trims and renames only the target week, and a target row dated next week (set on a Sunday evening under the old rule) would outlast a later change. After this:
@@ -44,7 +44,7 @@ References: [`week-turnover`](week-turnover.md) (opening, closing, wrap-up, the 
 
 ## The contract
 
-`planNextWeek` (new), `choosePlanNextWeek` (new), `Settings.planNextWeek`, `Week.plannedOn`, and descriptions: `Week.nextWeekOpen` ("Next week has been opened: by the person, or at the time they chose"), `Week.days` (from the wrap-up day after a mid-week wrap-up), `wrapUpWeek` (any day once next week is open), `setWeeklyTarget` (this week, and next week once open). All additions; no field changes meaning for a week without a mid-week wrap-up.
+`planNextWeek` (new), `setPlanNextWeek` (new), `Settings.planNextWeek`, `Week.plannedOn`, and descriptions: `Week.nextWeekOpen` ("Next week has been opened: by the person, or at the time they chose"), `Week.days` (from the wrap-up day after a mid-week wrap-up), `wrapUpWeek` (any day once next week is open), `setWeeklyTarget` (this week, and next week once open). All additions; no field changes meaning for a week without a mid-week wrap-up.
 
 ## Where the code changes
 
@@ -67,7 +67,7 @@ Through the client, with the clock pinned:
 - With the default setting, Sunday 7 p.m. opens nothing and Monday opens the week; each other setting opens at its moment and not a minute before. Set earlier after its moment, the next request opens it (decision 4).
 - With next week open from Tuesday: a new goal, a raised and a lowered target (both weeks trimmed and renamed; a next-week target row from before is gone), a new recurring item, a pause and a resume each act on both weeks, and a hand-placed task in next week doesn't move.
 - Wrap-up on a Thursday: a task put on Friday lands in the new week's row and counts there; Wednesday is refused; the read's `days` start on Thursday and carry Friday's check-in; a new recurring item isn't placed on Friday; on the new Monday, nothing reopens. `planNextWeek` then opens the week after.
-- `choosePlanNextWeek` and `planNextWeek` in `test_repeats.py`; `planNextWeek` and the target change in `test_user_lock.py`.
+- `setPlanNextWeek` and `planNextWeek` in `test_repeats.py`; `planNextWeek` and the target change in `test_user_lock.py`.
 
 ## Success criteria
 
@@ -91,3 +91,14 @@ As the map's: ask before any further `users` column or dependency; never a plann
 5. **Knowing the wrap-up day.** The front end's spec has the day list start at the wrap-up day, and by Saturday a Thursday wrap-up can't be told from today. **Settled: a third `users` column, `wrapped_up_on date`**, set by a wrap-up before the week's Sunday, read only while the current week's Monday is after it. The other way, starting `days` at today or the earliest planned day, drops a leftover day that holds only a ticked task or a check-in.
 6. **The leftover days' dated things** (check-ins, deadlines, quitting days, `nextUp`). Today they belong to the closed week's read, but the phone draws Today from the current week's document (ADR-010). **Settled: the current week's read covers the leftover days for all of them,** so Today on Friday is whole from one document.
 7. **Planning the week after a mid-week wrap-up.** After a Thursday wrap-up, "next week" is the week after the new current one, ten days out. **Settled: allowed**, as the rule says "any day of the current week". The setting's moments count from the new current week too.
+
+## As built
+
+- **The route is `setPlanNextWeek`,** not `choosePlanNextWeek`: the API's intensity write is `setIntensity` (`chooseIntensity` is the front end's hook). The front end's client can keep its own name.
+- **The opening moments are a table in `app/turnover/due.py`** (`OPENS_EARLY`, `next_week_opens_at`); `OPENS_AT` is gone. `catch_up` sets `next_week_opened_on` when it opens next week early.
+- **A second migration** widens `task_weeks_day_in_week` to a day up to a week before the row's Monday, since the database held decision 2a's old rule too.
+- **One rule for a day's week:** `OpenWeeks.week_for(day)` is the day's own week or the current one, whichever is later. `day_allowed` is now only "from today on"; every place, swap, move and add goes through `week_for`, and so does a waiting step checked off on a leftover day.
+- **The read's first day** is `first_day` in `app/tasks/week.py`: Monday, the wrap-up day when it was in the week before (`leftover_from` in `app/weeks.py`), or an earlier row's day once a later wrap-up has replaced `wrapped_up_on`. `days`, check-ins, deadlines and quitting days start there; a closed week still reads Monday to Sunday.
+- **`target_week` is gone.** `create` and `setWeeklyTarget` use the current week; the target answer's `sessionsThisWeek` counts this week. A goal made on Sunday evening now gets one session that day (Sunday) as well as next week's full target.
+- **Existing tests written for the Sunday opening** opt into `sundayEvening` with the `sunday_opening` fixture (`pytestmark` in 11 modules). Tests that encoded the old target rule and the "added to today after a wrap-up goes to the bank" rule were changed to the new ones.
+- **For the front end (#118):** the "From next week: …" line on a goal (`domain/aspiration.ts`) can no longer happen, since a target's `effectiveFrom` is never after this week.

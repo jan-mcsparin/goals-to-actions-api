@@ -24,7 +24,7 @@ What the API is built on: [`data-model.md`](../../docs/data-model.md), [`product
 | 4 | [`milestones-check-ins`](milestones-check-ins.md) | #6 | Ordered milestones, check-in records, "not yet" follow-ups | `milestones`, `check_ins` | 3 |
 | 5 | [`tasks-week`](tasks-week.md) | #7 | Tasks and their week records; the week read; add, check off, back to bank, pull, swap, place | `tasks`, `task_weeks` | 3 |
 | 6 | [`recurring-items`](recurring-items.md) | #8 | Structured schedules, create and edit, on and off | `recurring_items` | 3, 5 |
-| 7 | [`week-turnover`](week-turnover.md) | #9 | Opening a week on Sunday evening and filling its bank, closing it with rollover and lapse, wrapping up by hand, the upcoming list, "Still matter?" | — (one column on `users`) | 5, 6 |
+| 7 | [`week-turnover`](week-turnover.md) | #9 | Opening a week on Sunday evening (on request or by the person's setting since #76) and filling its bank, closing it with rollover and lapse, wrapping up by hand, the upcoming list, "Still matter?" | — (one column on `users`) | 5, 6 |
 | 8 | [`planner`](planner.md) | #10 | Placing recurring work on days (ADR-013): fixed-day tasks on their day, goal sessions and flexible items spread evenly, the full-day mark; never a hand-placed task, never today after the first placement | — | 7 |
 | 9 | [`quitting-goals`](quitting-goals.md) | #11 | Daily answers and urge ratings | `quit_days`, `urge_ratings` | 3 |
 | 10 | [`delete`](delete.md) | #12 | Delete for mistakes, with what it takes along | — | 2–6, 9 |

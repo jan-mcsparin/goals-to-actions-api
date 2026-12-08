@@ -3,7 +3,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from app.db import models as rows
 from app.schemas import ApiModel, NoNul
@@ -26,17 +26,33 @@ PERIOD_IN_JSON: dict[str, Period] = {stored: sent for sent, stored in PERIOD_IN_
 
 
 class WeeklySchedule(ApiModel):
-    """Every week on a weekday: "Every Tuesday"."""
+    """Every week on one to seven weekdays, each day its own task: "Every Monday and
+    Thursday"."""
 
     kind: Literal["weekly"]
-    weekday: Weekday
+    weekdays: Annotated[
+        list[Weekday],
+        Field(
+            min_length=1,
+            max_length=7,
+            description="No repeats. Sent back in week order, Monday first.",
+        ),
+    ]
+
+    @field_validator("weekdays")
+    @classmethod
+    def in_week_order(cls, weekdays: list[Weekday]) -> list[Weekday]:
+        if len(set(weekdays)) != len(weekdays):
+            raise ValueError("Each weekday once.")
+        return sorted(weekdays, key=WEEKDAYS.index)
 
 
 class MonthlySchedule(ApiModel):
-    """Every month on a day, up to the 28th so every month has it: "Monthly on the 1st"."""
+    """Every month on a day: "Monthly on the 1st". In a month too short for the day, it's
+    the month's last, so the 31st is the last day of every month."""
 
     kind: Literal["monthly"]
-    day_of_month: Annotated[int, Field(ge=1, le=28)]
+    day_of_month: Annotated[int, Field(ge=1, le=31)]
 
 
 class FlexibleSchedule(ApiModel):
@@ -61,7 +77,9 @@ Schedule = Annotated[
 def schedule_from_row(row: rows.RecurringItem) -> Schedule:
     if row.schedule_kind == "weekly":
         assert row.weekdays
-        return WeeklySchedule(kind="weekly", weekday=WEEKDAYS[row.weekdays[0] - 1])
+        return WeeklySchedule(
+            kind="weekly", weekdays=[WEEKDAYS[weekday - 1] for weekday in row.weekdays]
+        )
     if row.schedule_kind == "monthly":
         assert row.day_of_month is not None
         return MonthlySchedule(kind="monthly", day_of_month=row.day_of_month)
@@ -83,7 +101,10 @@ class StoredSchedule:
     def of(cls, schedule: Schedule) -> StoredSchedule:
         match schedule:
             case WeeklySchedule():
-                return cls(schedule_kind="weekly", weekdays=[WEEKDAYS.index(schedule.weekday) + 1])
+                return cls(
+                    schedule_kind="weekly",
+                    weekdays=[WEEKDAYS.index(weekday) + 1 for weekday in schedule.weekdays],
+                )
             case MonthlySchedule():
                 return cls(schedule_kind="monthly", day_of_month=schedule.day_of_month)
             case FlexibleSchedule():

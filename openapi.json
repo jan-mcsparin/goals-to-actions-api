@@ -1084,10 +1084,10 @@
         "type": "object"
       },
       "MonthlySchedule": {
-        "description": "Every month on a day, up to the 28th so every month has it: \"Monthly on the 1st\".",
+        "description": "Every month on a day: \"Monthly on the 1st\". In a month too short for the day, it's\nthe month's last, so the 31st is the last day of every month.",
         "properties": {
           "dayOfMonth": {
-            "maximum": 28.0,
+            "maximum": 31.0,
             "minimum": 1.0,
             "title": "Dayofmonth",
             "type": "integer"
@@ -2793,30 +2793,36 @@
         "type": "object"
       },
       "WeeklySchedule": {
-        "description": "Every week on a weekday: \"Every Tuesday\".",
+        "description": "Every week on one to seven weekdays, each day its own task: \"Every Monday and\nThursday\".",
         "properties": {
           "kind": {
             "const": "weekly",
             "title": "Kind",
             "type": "string"
           },
-          "weekday": {
-            "enum": [
-              "monday",
-              "tuesday",
-              "wednesday",
-              "thursday",
-              "friday",
-              "saturday",
-              "sunday"
-            ],
-            "title": "Weekday",
-            "type": "string"
+          "weekdays": {
+            "description": "No repeats. Sent back in week order, Monday first.",
+            "items": {
+              "enum": [
+                "monday",
+                "tuesday",
+                "wednesday",
+                "thursday",
+                "friday",
+                "saturday",
+                "sunday"
+              ],
+              "type": "string"
+            },
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Weekdays",
+            "type": "array"
           }
         },
         "required": [
           "kind",
-          "weekday"
+          "weekdays"
         ],
         "title": "WeeklySchedule",
         "type": "object"

@@ -312,9 +312,9 @@ def test_once_opened_a_week_counts_what_was_expected(
 def items_under_and_not(client: TestClient) -> None:
     """Stretching on Thursdays under Be fit; the trash on Fridays under nothing."""
     fit = create_aspiration(client, "Be fit")
-    stretch = {"kind": "weekly", "weekday": "thursday"}
+    stretch = {"kind": "weekly", "weekdays": ["thursday"]}
     create_item(client, item(name="Stretch", schedule=stretch, aspirationId=fit["id"]))
-    create_item(client, item(schedule={"kind": "weekly", "weekday": "friday"}))
+    create_item(client, item(schedule={"kind": "weekly", "weekdays": ["friday"]}))
 
 
 GOAL_WORK_AND_UPKEEP = {"goalSessions": 1, "goals": 0, "upkeep": 1, "added": 0}

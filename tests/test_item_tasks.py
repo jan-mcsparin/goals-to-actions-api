@@ -26,7 +26,7 @@ def items_client(client: TestClient) -> Iterator[TestClient]:
 
 
 def weekly(name: str, weekday: str) -> dict[str, Any]:
-    return item(name=name, schedule={"kind": "weekly", "weekday": weekday}, startsOn=WEDNESDAY)
+    return item(name=name, schedule={"kind": "weekly", "weekdays": [weekday]}, startsOn=WEDNESDAY)
 
 
 def item_tasks(client: TestClient, week: date) -> list[Any]:

@@ -34,7 +34,7 @@ def plan_next_week(client: TestClient, week: date = NEXT_WEEK) -> Any:
 
 
 def weekly(name: str, weekday: str) -> dict[str, Any]:
-    return item(name=name, schedule={"kind": "weekly", "weekday": weekday}, startsOn=WEDNESDAY)
+    return item(name=name, schedule={"kind": "weekly", "weekdays": [weekday]}, startsOn=WEDNESDAY)
 
 
 def read(client: TestClient, week: date) -> Any:
@@ -271,7 +271,7 @@ def test_an_item_edited_after_planning_moves_in_both_weeks(plan_client: TestClie
     created = create(plan_client, weekly("Water the plants", "thursday"))
     plan_next_week(plan_client)
 
-    edit(plan_client, created, schedule={"kind": "weekly", "weekday": "saturday"})
+    edit(plan_client, created, schedule={"kind": "weekly", "weekdays": ["saturday"]})
 
     assert item_days(plan_client, WEEK) == ["2026-11-21"]
     assert item_days(plan_client, NEXT_WEEK) == ["2026-11-28"]

@@ -36,7 +36,7 @@ from app.turnover.rules import catch_up, open_ahead
 NEW_GOAL = NewGoal(type="oneOff", label="Move house", measurable_line="Keys handed in")
 NEW_ITEM = NewRecurringItem(
     name="Trash",
-    schedule=WeeklySchedule(kind="weekly", weekday="tuesday"),
+    schedule=WeeklySchedule(kind="weekly", weekdays=["tuesday"]),
     starts_on=date(2026, 11, 17),
 )
 

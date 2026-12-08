@@ -17,7 +17,7 @@ from tests.test_tasks import open_next_week, rows
 
 ZONE = "America/Denver"
 
-TRASH = {"name": "Take out the trash", "schedule": {"kind": "weekly", "weekday": "tuesday"}}
+TRASH = {"name": "Take out the trash", "schedule": {"kind": "weekly", "weekdays": ["tuesday"]}}
 RENT = {"name": "Pay rent", "schedule": {"kind": "monthly", "dayOfMonth": 1}}
 LAUNDRY = {"name": "Laundry", "schedule": {"kind": "flexible", "times": 1, "period": "week"}}
 BATHROOM = {
@@ -75,7 +75,7 @@ def test_create_returns_the_item_turned_on(items_client: TestClient) -> None:
         "name": "Take out the trash",
         "aspirationId": None,
         "fromGoalId": None,
-        "schedule": {"kind": "weekly", "weekday": "tuesday"},
+        "schedule": {"kind": "weekly", "weekdays": ["tuesday"]},
         "startsOn": "2026-11-17",
         "active": True,
         "createdAt": created["createdAt"],
@@ -85,9 +85,23 @@ def test_create_returns_the_item_turned_on(items_client: TestClient) -> None:
 @pytest.mark.parametrize(
     "schedule",
     [
-        {"kind": "weekly", "weekday": "sunday"},
-        {"kind": "weekly", "weekday": "monday"},
+        {"kind": "weekly", "weekdays": ["sunday"]},
+        {"kind": "weekly", "weekdays": ["monday"]},
+        {"kind": "weekly", "weekdays": ["monday", "thursday"]},
+        {
+            "kind": "weekly",
+            "weekdays": [
+                "monday",
+                "tuesday",
+                "wednesday",
+                "thursday",
+                "friday",
+                "saturday",
+                "sunday",
+            ],
+        },
         {"kind": "monthly", "dayOfMonth": 28},
+        {"kind": "monthly", "dayOfMonth": 31},
         {"kind": "flexible", "times": 6, "period": "week"},
         {"kind": "flexible", "times": 1, "period": "twoWeeks"},
         {"kind": "flexible", "times": 1, "period": "month"},
@@ -103,8 +117,11 @@ def test_each_schedule_comes_back_as_sent(
     "schedule",
     [
         {"kind": "weekly"},
-        {"kind": "weekly", "weekday": "tues"},
-        {"kind": "monthly", "dayOfMonth": 29},
+        {"kind": "weekly", "weekdays": ["tues"]},
+        {"kind": "weekly", "weekdays": []},
+        {"kind": "weekly", "weekdays": ["monday", "monday"]},
+        {"kind": "weekly", "weekday": "monday"},
+        {"kind": "monthly", "dayOfMonth": 32},
         {"kind": "monthly", "dayOfMonth": 0},
         {"kind": "flexible", "times": 7, "period": "week"},
         {"kind": "flexible", "times": 2, "period": "twoWeeks"},
@@ -119,6 +136,15 @@ def test_a_schedule_that_does_not_fit_is_refused(
     response = items_client.put(f"/api/recurring-items/{uuid4()}", json=item(schedule=schedule))
 
     assert response.status_code == 422, response.text
+
+
+def test_weekdays_come_back_in_week_order(items_client: TestClient) -> None:
+    schedule = {"kind": "weekly", "weekdays": ["sunday", "thursday", "monday"]}
+
+    created = create(items_client, item(schedule=schedule))
+
+    assert created["schedule"] == {"kind": "weekly", "weekdays": ["monday", "thursday", "sunday"]}
+    assert listed(items_client)[0]["schedule"] == created["schedule"]
 
 
 @pytest.mark.parametrize("name", ["", "   ", "x" * 201, "Trash\x00"])

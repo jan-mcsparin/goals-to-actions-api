@@ -32,7 +32,7 @@ def items_client(client: TestClient) -> Iterator[TestClient]:
 
 
 def weekly(weekday: str, name: str = "Take out the trash") -> dict[str, Any]:
-    return item(name=name, schedule={"kind": "weekly", "weekday": weekday}, startsOn=STARTS)
+    return item(name=name, schedule={"kind": "weekly", "weekdays": [weekday]}, startsOn=STARTS)
 
 
 def edit(client: TestClient, created: dict[str, Any], **changes: Any) -> Any:
@@ -143,7 +143,7 @@ def test_a_rename_alone_moves_nothing(items_client: TestClient, connection: Conn
 def test_thursday_to_friday_moves_the_task(items_client: TestClient) -> None:
     created = create(items_client, weekly("thursday"))
 
-    edit(items_client, created, schedule={"kind": "weekly", "weekday": "friday"})
+    edit(items_client, created, schedule={"kind": "weekly", "weekdays": ["friday"]})
 
     assert days(items_client) == [FRI]
 
@@ -151,7 +151,7 @@ def test_thursday_to_friday_moves_the_task(items_client: TestClient) -> None:
 def test_thursday_to_monday_leaves_it_on_thursday(items_client: TestClient) -> None:
     created = create(items_client, weekly("thursday"))
 
-    edit(items_client, created, schedule={"kind": "weekly", "weekday": "monday"})
+    edit(items_client, created, schedule={"kind": "weekly", "weekdays": ["monday"]})
 
     assert days(items_client) == [THU]
 
@@ -162,7 +162,7 @@ def test_monday_not_done_to_friday_moves_it(
     created = create(items_client, weekly("monday"))
     set_day(connection, item_tasks(items_client)[0]["id"], MON)
 
-    edit(items_client, created, schedule={"kind": "weekly", "weekday": "friday"})
+    edit(items_client, created, schedule={"kind": "weekly", "weekdays": ["friday"]})
 
     assert days(items_client) == [FRI]
 
@@ -173,7 +173,7 @@ def test_monday_to_tuesday_leaves_it_on_monday(
     created = create(items_client, weekly("monday"))
     set_day(connection, item_tasks(items_client)[0]["id"], MON)
 
-    edit(items_client, created, schedule={"kind": "weekly", "weekday": "tuesday"})
+    edit(items_client, created, schedule={"kind": "weekly", "weekdays": ["tuesday"]})
 
     assert days(items_client) == [MON]
 
@@ -182,7 +182,7 @@ def test_a_done_task_stays_done_on_its_day(items_client: TestClient) -> None:
     created = create(items_client, weekly("wednesday"))
     check_off(items_client, item_tasks(items_client)[0]["id"])
 
-    edit(items_client, created, schedule={"kind": "weekly", "weekday": "friday"})
+    edit(items_client, created, schedule={"kind": "weekly", "weekdays": ["friday"]})
 
     [task] = item_tasks(items_client)
     assert (task["plannedDay"], task["state"]) == (WED, "done")
@@ -194,7 +194,7 @@ def test_a_task_placed_by_hand_stays(items_client: TestClient, connection: Conne
     set_day(connection, task_id, None)
     assert place(items_client, task_id, date(2026, 11, 21)).status_code == 200
 
-    edit(items_client, created, schedule={"kind": "weekly", "weekday": "friday"})
+    edit(items_client, created, schedule={"kind": "weekly", "weekdays": ["friday"]})
 
     assert days(items_client) == [SAT]
 
@@ -205,7 +205,7 @@ def test_a_task_in_the_bank_goes_on_its_new_day(
     created = create(items_client, weekly("thursday"))
     set_day(connection, item_tasks(items_client)[0]["id"], None)
 
-    edit(items_client, created, schedule={"kind": "weekly", "weekday": "friday"})
+    edit(items_client, created, schedule={"kind": "weekly", "weekdays": ["friday"]})
 
     assert days(items_client) == [FRI]
 
@@ -213,7 +213,7 @@ def test_a_task_in_the_bank_goes_on_its_new_day(
 def test_thursday_to_today_puts_it_on_today(items_client: TestClient) -> None:
     created = create(items_client, weekly("thursday"))
 
-    edit(items_client, created, schedule={"kind": "weekly", "weekday": "wednesday"})
+    edit(items_client, created, schedule={"kind": "weekly", "weekdays": ["wednesday"]})
 
     assert days(items_client) == [WED]
 
@@ -226,7 +226,7 @@ def test_a_carry_over_from_last_week_stays_in_the_bank(
     fixed_clock.instant = THIS_WEDNESDAY
     assert sorted(days(items_client), key=str) == [THU, None]  # this week's, and the carry-over
 
-    edit(items_client, created, schedule={"kind": "weekly", "weekday": "friday"})
+    edit(items_client, created, schedule={"kind": "weekly", "weekdays": ["friday"]})
 
     assert sorted(days(items_client), key=str) == [FRI, None]
 
@@ -386,7 +386,9 @@ def test_an_edit_while_off_renames_only_and_turning_on_follows_the_new_schedule(
     created = create(items_client, weekly("thursday"))
     turn(items_client, created["id"], "off")
 
-    edit(items_client, created, name="Recycling", schedule={"kind": "weekly", "weekday": "friday"})
+    edit(
+        items_client, created, name="Recycling", schedule={"kind": "weekly", "weekdays": ["friday"]}
+    )
     assert item_tasks(items_client) == []
     turn(items_client, created["id"], "on")
 
@@ -416,7 +418,7 @@ def test_on_sunday_evening_both_open_weeks_follow_and_today_is_untouched(
     next_week = date(2026, 11, 23)
     assert [t["plannedDay"] for t in item_tasks(items_client, next_week)] == ["2026-11-26"]
 
-    edit(items_client, created, schedule={"kind": "weekly", "weekday": "friday"})
+    edit(items_client, created, schedule={"kind": "weekly", "weekdays": ["friday"]})
 
     assert [t["plannedDay"] for t in item_tasks(items_client, next_week)] == ["2026-11-27"]
     assert days(items_client) == [THU]  # this week's Friday has passed; it stays

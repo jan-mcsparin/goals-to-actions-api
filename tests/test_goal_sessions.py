@@ -67,14 +67,14 @@ def test_a_goal_made_on_saturday_has_two_sessions(
     assert len(sessions(tasks_client, WEEK)) == 2
 
 
-def test_a_goal_made_on_sunday_evening_gets_next_weeks_full_target(
+def test_a_goal_made_on_sunday_evening_gets_one_session_today_and_next_weeks_full_target(
     tasks_client: TestClient, fixed_clock: FixedClock
 ) -> None:
     fixed_clock.instant = SUNDAY_EVENING
 
     create_goal(tasks_client, lifting())
 
-    assert len(sessions(tasks_client, WEEK)) == 0  # its target starts next week
+    assert len(sessions(tasks_client, WEEK)) == 1  # its target starts this week, on Sunday
     assert len(sessions(tasks_client, NEXT_WEEK)) == 3
 
 
@@ -148,7 +148,7 @@ def test_a_lowered_target_stays_lowered_when_the_week_is_read_again(
     assert len(sessions(tasks_client, WEEK)) == 2
 
 
-def test_a_target_changed_on_sunday_evening_leaves_this_week_as_it_was(
+def test_a_target_changed_on_sunday_evening_changes_both_weeks(
     tasks_client: TestClient, fixed_clock: FixedClock
 ) -> None:
     goal = create_goal(tasks_client, lifting())  # Wednesday: three sessions this week
@@ -157,7 +157,7 @@ def test_a_target_changed_on_sunday_evening_leaves_this_week_as_it_was(
 
     set_target(tasks_client, goal["id"], 2)
 
-    assert len(sessions(tasks_client, WEEK)) == 3
+    assert len(sessions(tasks_client, WEEK)) == 2
     assert len(sessions(tasks_client, NEXT_WEEK)) == 2
 
 
@@ -199,12 +199,12 @@ def test_a_goal_made_on_saturday_says_two_fit(
     assert save_goal(tasks_client, lifting())["sessionsThisWeek"] == 2
 
 
-def test_a_goal_made_on_sunday_evening_counts_next_weeks_sessions(
+def test_a_goal_made_on_sunday_evening_counts_this_weeks_one_session(
     tasks_client: TestClient, fixed_clock: FixedClock
 ) -> None:
     fixed_clock.instant = SUNDAY_EVENING
 
-    assert save_goal(tasks_client, lifting())["sessionsThisWeek"] == 3
+    assert save_goal(tasks_client, lifting())["sessionsThisWeek"] == 1
 
 
 def test_a_goal_without_a_target_has_no_count(tasks_client: TestClient) -> None:
@@ -265,13 +265,13 @@ def test_the_goal_page_says_two_fit_after_a_saturday_start(
     assert page(tasks_client, goal["id"])["sessionsThisWeek"] == 2
 
 
-def test_the_goal_page_has_no_count_before_its_target_starts(
+def test_the_goal_page_counts_a_sunday_evening_start_as_one(
     tasks_client: TestClient, fixed_clock: FixedClock
 ) -> None:
     fixed_clock.instant = SUNDAY_EVENING
     goal = create_goal(tasks_client, lifting())
 
-    assert page(tasks_client, goal["id"])["sessionsThisWeek"] is None
+    assert page(tasks_client, goal["id"])["sessionsThisWeek"] == 1
 
 
 def test_a_dropped_session_still_counts_as_one_that_fit(tasks_client: TestClient) -> None:
@@ -384,7 +384,7 @@ def test_a_new_unit_leaves_done_dropped_and_renamed_sessions_alone(
     ]
 
 
-def test_a_unit_changed_on_sunday_evening_renames_next_weeks_sessions_only(
+def test_a_unit_changed_on_sunday_evening_renames_both_weeks(
     tasks_client: TestClient, fixed_clock: FixedClock
 ) -> None:
     goal = create_goal(tasks_client, lifting())
@@ -392,7 +392,7 @@ def test_a_unit_changed_on_sunday_evening_renames_next_weeks_sessions_only(
 
     change_target(tasks_client, goal["id"], GYM)
 
-    assert titles(tasks_client, WEEK) == ["Lifting session"] * 3
+    assert titles(tasks_client, WEEK) == ["Gym session"] * 3
     assert titles(tasks_client, NEXT_WEEK) == ["Gym session"] * 3
 
 

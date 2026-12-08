@@ -27,9 +27,9 @@ from app.goals.models import TYPE_IN_DATABASE, GoalEdit, NewGoal, WeeklyTargetIn
 from app.goals.sessions import session_title
 from app.planner import place_new_work
 from app.tasks import rules as task_rules
-from app.turnover.rules import fill_goal, trim_goal
+from app.turnover.rules import fill_goal, trim_goal, weeks_in_play
 from app.users import lock_user
-from app.weeks import OpenWeeks, open_weeks, target_week
+from app.weeks import OpenWeeks, open_weeks
 
 
 def weeks_of(owner: GetUserRow, today: date) -> OpenWeeks:
@@ -42,7 +42,7 @@ def create(
     """Adds the goal, and a building goal's first target. Sent again, it returns the goal as
     it is. The last value is how many sessions it has in its target's week."""
     owner = lock_user(connection, user_id)
-    week = target_week(today, owner.planned_through_week, owner.closed_through_week)
+    week = weeks_of(owner, today).current
     queries = goals.Querier(connection)
     existing = queries.get_goal(id=goal_id, user_id=user_id)
     if existing:
@@ -121,24 +121,31 @@ def update(
 def set_weekly_target(
     connection: Connection, user_id: UUID, goal_id: UUID, target: WeeklyTargetInput, today: date
 ) -> tuple[models.Goal, models.WeeklyTarget, int | None]:
-    """Sets a building goal's target, this week or from next week once it's open. The last
-    value is how many sessions the goal has in that week afterwards."""
+    """Sets a building goal's target from this week, and so next week too once it's open
+    (spec `plan-next-week`, decision 1). The last value is how many sessions the goal has
+    this week afterwards."""
     owner = lock_user(connection, user_id)
     goal = goals.Querier(connection).get_goal(id=goal_id, user_id=user_id)
     if goal is None:
         raise NotFound
     if goal.type != "building":
         raise NotAllowed("Only a building goal has a weekly target.")
-    week = target_week(today, owner.planned_through_week, owner.closed_through_week)
-    # The target week is next week once it's open, so it's the only week the change reaches.
-    old_title = current_title(connection, user_id, goal, week)
-    set_up = set_target(connection, user_id, goal_id, target, week)
+    weeks = weeks_of(owner, today)
+    in_play = weeks_in_play(weeks)
+    old_titles = {week: current_title(connection, user_id, goal, week) for week in in_play}
+    # A target set for a later week, as next week's used to be, gives way to this one.
+    weekly_targets.Querier(connection).remove_later_weekly_targets(
+        goal_id=goal_id, user_id=user_id, effective_from=weeks.current
+    )
+    set_up = set_target(connection, user_id, goal_id, target, weeks.current)
     new_title = session_title(set_up.kind, set_up.unit, goal.label)
-    rename_sessions(connection, user_id, goal_id, week, old_title, new_title)
+    for week in in_play:
+        rename_sessions(connection, user_id, goal_id, week, old_titles[week], new_title)
+        if goal.status == "active":
+            trim_goal(connection, user_id, goal_id, week, set_up.sessions)
     if goal.status == "active":
-        trim_goal(connection, user_id, goal_id, week, set_up.sessions)
-        fill_goal(connection, user_id, goal_id, weeks_of(owner, today), today)
-    return goal, set_up, sessions_in(connection, user_id, goal, week)
+        fill_goal(connection, user_id, goal_id, weeks, today)
+    return goal, set_up, sessions_in(connection, user_id, goal, weeks.current)
 
 
 def current_title(

@@ -58,7 +58,7 @@ def expecting(
     connection: Connection, user_id: UUID, from_week: date, through_week: date
 ) -> Expecting:
     """The goals and their targets are read as of `from_week`, next week or later: a target
-    change takes effect this week or next at the latest (`target_week`), so every later week
+    change takes effect from the current week (spec `plan-next-week`), so every later week
     has the same targets."""
     return Expecting(
         goals=[

@@ -4,8 +4,8 @@
 - [x] 2. `planNextWeek` and `Week.plannedOn`
 - [x] 3. The setting, read and set (`choosePlanNextWeek`)
 - [x] 4. Opening follows the setting; the Sunday 6 p.m. opening goes
-- [ ] Checkpoint: the full suite
-- [ ] 5. A target change reaches both weeks
+- [x] Checkpoint: the full suite
+- [x] 5. A target change reaches both weeks
 - [ ] 6. Both weeks stay in step (tests)
 - [ ] 7. Placing on leftover days after a mid-week wrap-up
 - [ ] 8. The week read covers leftover days

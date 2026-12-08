@@ -9,8 +9,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, text
 
+from app.config import FIXED_USER_ID
 from tests.conftest import FixedClock
-from tests.test_goals import ZONE
+from tests.test_goals import ZONE, create_goal, lifting
 from tests.test_recurring_items import create, item
 
 WEEK = date(2026, 11, 16)
@@ -159,3 +160,74 @@ def test_set_earlier_after_its_moment_next_week_opens_on_the_next_request(
     choose(plan_client, "fridayEvening")
 
     assert read(plan_client, NEXT_WEEK)["status"] == "open"
+
+
+# A target change once next week is open: both weeks follow (decision 1).
+LIFTING = {"kind": "count", "sessions": 3, "unit": "lifting sessions"}
+
+
+def target_sessions(client: TestClient, week: date) -> list[Any]:
+    return [task for task in read(client, week)["tasks"] if task["origin"] == "weeklyTarget"]
+
+
+def set_target(client: TestClient, goal_id: str, target: dict[str, Any]) -> Any:
+    response = client.put(f"/api/goals/{goal_id}/weekly-target", json=target)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.fixture
+def lifting_planned(plan_client: TestClient) -> str:
+    """A goal with three lifting sessions a week, made before next week was planned."""
+    goal: str = create_goal(plan_client, lifting())["id"]
+    plan_next_week(plan_client)
+    return goal
+
+
+def test_a_lowered_target_trims_both_weeks(plan_client: TestClient, lifting_planned: str) -> None:
+    set_target(plan_client, lifting_planned, LIFTING | {"sessions": 2})
+
+    assert len(target_sessions(plan_client, WEEK)) == 2
+    assert len(target_sessions(plan_client, NEXT_WEEK)) == 2
+
+
+def test_a_raised_target_fills_both_weeks_and_counts_this_one(
+    plan_client: TestClient, lifting_planned: str
+) -> None:
+    answer = set_target(plan_client, lifting_planned, LIFTING | {"sessions": 4})
+
+    assert len(target_sessions(plan_client, WEEK)) == 4
+    assert len(target_sessions(plan_client, NEXT_WEEK)) == 4
+    assert answer["sessionsThisWeek"] == 4
+
+
+def test_a_new_unit_renames_both_weeks(plan_client: TestClient, lifting_planned: str) -> None:
+    set_target(plan_client, lifting_planned, LIFTING | {"unit": "gym sessions"})
+
+    for week in (WEEK, NEXT_WEEK):
+        assert {task["title"] for task in target_sessions(plan_client, week)} == {"Gym session"}
+
+
+def test_a_target_set_for_next_week_before_this_rule_gives_way(
+    plan_client: TestClient, lifting_planned: str, connection: Connection
+) -> None:
+    connection.execute(
+        text(
+            "insert into weekly_targets"
+            " (id, user_id, goal_id, kind, sessions, unit, effective_from) values"
+            " (gen_random_uuid(), :user, :goal, 'count', 5, 'lifting sessions', :week)"
+        ),
+        {"user": FIXED_USER_ID, "goal": lifting_planned, "week": NEXT_WEEK},
+    )
+
+    set_target(plan_client, lifting_planned, LIFTING | {"sessions": 2})
+
+    assert len(target_sessions(plan_client, NEXT_WEEK)) == 2
+    later = connection.execute(
+        text(
+            "select count(*) from weekly_targets"
+            " where goal_id = :goal and effective_from > :week and deleted_at is null"
+        ),
+        {"goal": lifting_planned, "week": WEEK},
+    )
+    assert later.scalar_one() == 0

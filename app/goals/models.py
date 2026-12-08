@@ -67,8 +67,8 @@ class Goal(ApiModel):
     ended_on: date | None
     slipped: bool = Field(description="Active, with its deadline before today.")
     weekly_target: WeeklyTarget | None = Field(
-        description="The latest target. Its effectiveFrom is after this week when a change "
-        "waits for next week. Empty for quitting and one-off goals."
+        description="The latest target, in force from this week on (and so next week too once "
+        "it's open). Empty for quitting and one-off goals."
     )
     created_at: datetime
 
@@ -95,10 +95,10 @@ class SavedGoal(Goal):
     """The goal as adding it or changing its target returns it."""
 
     sessions_this_week: int | None = Field(
-        description="The goal's sessions in the week its target applies to first (this week, "
-        "or next week once it's open), after the save: one a day, so fewer than the target "
-        "when only part of the week is left. A dropped one still counts; one deleted, or taken "
-        "off by a lower target, doesn't. Empty without a target, or when the goal isn't active."
+        description="The goal's sessions this week, after the save: one a day, so fewer than "
+        "the target when only part of the week is left. A dropped one still counts; one "
+        "deleted, or taken off by a lower target, doesn't. Empty without a target, or when the "
+        "goal isn't active."
     )
 
     @classmethod

@@ -19,23 +19,12 @@ def current_week(today: date, closed_through_week: date | None) -> date:
     return this_week
 
 
-def target_week(
-    today: date, planned_through_week: date | None, closed_through_week: date | None
-) -> date:
-    """The week a change to a weekly target takes effect: the current week, or next week
-    once next week is open (ADR-009), so Sunday night's score doesn't move."""
-    current = current_week(today, closed_through_week)
-    if planned_through_week is not None and planned_through_week > current:
-        return current + timedelta(weeks=1)
-    return current
-
-
 COMING_UP_WEEKS = 12
 
 
 @dataclass(frozen=True)
 class OpenWeeks:
-    """The weeks a task can be in play: the current one and, from Sunday evening, the next."""
+    """The weeks a task can be in play: the current one and, once it's opened, the next."""
 
     current: date
     next_open: bool

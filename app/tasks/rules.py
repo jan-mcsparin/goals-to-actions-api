@@ -26,7 +26,7 @@ from app.tasks.models import (
 )
 from app.turnover.endings import ending_for
 from app.users import lock_user
-from app.weeks import OpenWeeks, open_weeks, week_of
+from app.weeks import OpenWeeks, open_weeks, week_done_in, week_of
 
 # A row of a goal's or an item's open tasks, with the task's origin.
 WorkRow = ListGoalTaskWeeksRow | ListItemTaskWeeksRow
@@ -178,7 +178,7 @@ def check_off(
         if row is not None and row.week > weeks.current:
             raise NotAllowed("Next week's tasks can't be checked off until it starts.")
         if row is None:
-            week = weeks.week_for(done.completed_on)
+            week = week_done_in(done.completed_on, weeks.current, owner.wrapped_up_on)
             mark_done_without_a_row_in_play(
                 connection, user_id, task_id, rows, done.completed_on, week
             )
@@ -204,7 +204,7 @@ def mark_done_without_a_row_in_play(
     week: date,
 ) -> None:
     """A waiting step checked off from the goal's page gets a done row on that day, in the
-    day's week (`OpenWeeks.week_for`). A set-aside task whose latest row is in a later week
+    day's week (`week_done_in`). A set-aside task whose latest row is in a later week
     is done on that row, so a done task's last row is always done."""
     if rows and rows[-1].week > week:
         set_outcome(connection, user_id, rows[-1], "done")

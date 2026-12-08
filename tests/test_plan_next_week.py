@@ -463,3 +463,44 @@ def test_the_wrapped_up_week_still_reads_monday_to_sunday(wrapped_up_thursday: T
 
     assert week["status"] == "closed"
     assert [mark["day"] for mark in week["days"]][0::6] == [WEEK.isoformat(), "2026-11-22"]
+
+
+# A waiting step (no row in play) checked off late gets its done row in the week of the day it
+# was done: the new week only for a day a wrap-up left.
+
+
+def waiting_step(client: TestClient) -> Any:
+    goal = create_goal(client, {"type": "oneOff", "label": "Move house", "measurableLine": "Keys"})
+    return add_task(client, goalId=goal["id"])
+
+
+def done_on(client: TestClient, task_id: str, day: str) -> Any:
+    response = client.post(
+        f"/api/tasks/{task_id}/check-off",
+        json={"completedAt": f"{day}T18:00:00Z", "completedOn": day},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.mark.parametrize(
+    ("day", "week"), [("2026-11-02", "2026-11-02"), ("2026-11-15", "2026-11-09")]
+)
+def test_a_waiting_step_done_on_a_past_day_is_done_in_that_days_week(
+    plan_client: TestClient, day: str, week: str
+) -> None:
+    step = waiting_step(plan_client)
+
+    assert done_on(plan_client, step["id"], day)["week"] == week
+
+
+@pytest.mark.parametrize(
+    ("day", "week"), [("2026-11-18", WEEK.isoformat()), ("2026-11-20", NEXT_WEEK.isoformat())]
+)
+def test_after_a_thursday_wrap_up_only_a_leftover_day_is_in_the_new_week(
+    wrapped_up_thursday: TestClient, fixed_clock: FixedClock, day: str, week: str
+) -> None:
+    step = waiting_step(wrapped_up_thursday)
+    fixed_clock.instant = SATURDAY_NOON
+
+    assert done_on(wrapped_up_thursday, step["id"], day)["week"] == week

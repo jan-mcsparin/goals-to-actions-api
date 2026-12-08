@@ -28,6 +28,13 @@ def leftover_from(week: date, wrapped_up_on: date | None) -> date | None:
     return None
 
 
+def week_done_in(day: date, current: date, wrapped_up_on: date | None) -> date:
+    """The week something done on `day` is in, whenever it's sent: the current week for a
+    day a wrap-up left, from the wrap-up day on; otherwise the day's own week."""
+    start = leftover_from(current, wrapped_up_on)
+    return current if start is not None and start <= day < current else week_of(day)
+
+
 COMING_UP_WEEKS = 12
 
 
@@ -48,9 +55,10 @@ class OpenWeeks:
         return [self.next + timedelta(weeks=n) for n in range(COMING_UP_WEEKS)]
 
     def week_for(self, day: date) -> date:
-        """The week a row on `day` is in: the day's own, or the current week for a day left
-        over from a week closed early, as after a wrap-up on Thursday (spec `plan-next-week`,
-        decision 2a)."""
+        """The week a task placed on `day`, from today on, is in: the day's own, or the
+        current week for a day left over from a week closed early, as after a wrap-up on
+        Thursday (spec `plan-next-week`, decision 2a). For a day that may be past, use
+        `week_done_in`."""
         return max(week_of(day), self.current)
 
     def __contains__(self, week: object) -> bool:

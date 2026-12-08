@@ -2,7 +2,7 @@
 
 - [x] 1. The three `users` columns (migration, queries, `sqlc generate`)
 - [x] 2. `planNextWeek` and `Week.plannedOn`
-- [ ] 3. The setting, read and set (`choosePlanNextWeek`)
+- [x] 3. The setting, read and set (`choosePlanNextWeek`)
 - [ ] 4. Opening follows the setting; the Sunday 6 p.m. opening goes
 - [ ] Checkpoint: the full suite
 - [ ] 5. A target change reaches both weeks

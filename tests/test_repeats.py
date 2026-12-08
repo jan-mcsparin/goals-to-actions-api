@@ -400,6 +400,10 @@ def set_intensity(given: Given) -> Request:
     return "PUT", "/api/settings/intensity", {"intensity": "goingHard"}
 
 
+def set_plan_next_week(given: Given) -> Request:
+    return "PUT", "/api/settings/plan-next-week", {"planNextWeek": "fridayEvening"}
+
+
 # Sign-in
 
 
@@ -455,6 +459,7 @@ CASES: dict[str, Arrange] = {
     "wrapUpWeek": wrap_up_week,
     "planNextWeek": plan_next_week,
     "setIntensity": set_intensity,
+    "setPlanNextWeek": set_plan_next_week,
     "signOut": sign_out,
 }
 

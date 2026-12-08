@@ -1514,6 +1514,25 @@
         "title": "PlanAspiration",
         "type": "object"
       },
+      "PlanNextWeekChoice": {
+        "properties": {
+          "planNextWeek": {
+            "enum": [
+              "whenWeekStarts",
+              "sundayEvening",
+              "saturdayMorning",
+              "fridayEvening"
+            ],
+            "title": "Plannextweek",
+            "type": "string"
+          }
+        },
+        "required": [
+          "planNextWeek"
+        ],
+        "title": "PlanNextWeekChoice",
+        "type": "object"
+      },
       "Progress": {
         "description": "\"2 of 6\": the goal's milestones plus one for the goal. A reached goal counts complete:\nmilestones never checked in were passed on the way.",
         "properties": {
@@ -1990,9 +2009,10 @@
         "type": "object"
       },
       "Settings": {
-        "description": "The person's one setting. It sets the cap the week read marks each day against\n(ADR-013); nothing resets it or suggests changing it.",
+        "description": "The person's settings. Nothing resets them or suggests changing them.",
         "properties": {
           "intensity": {
+            "description": "Sets the cap the week read marks each day against (ADR-013).",
             "enum": [
               "easingOff",
               "normal",
@@ -2000,10 +2020,22 @@
             ],
             "title": "Intensity",
             "type": "string"
+          },
+          "planNextWeek": {
+            "description": "If the person hasn't planned next week, when it opens on its own: when the week starts (Monday), Sunday at 6 p.m., Saturday at 7 a.m. or Friday at 6 p.m., by the phone's clock.",
+            "enum": [
+              "whenWeekStarts",
+              "sundayEvening",
+              "saturdayMorning",
+              "fridayEvening"
+            ],
+            "title": "Plannextweek",
+            "type": "string"
           }
         },
         "required": [
-          "intensity"
+          "intensity",
+          "planNextWeek"
         ],
         "title": "Settings",
         "type": "object"
@@ -5866,6 +5898,56 @@
           }
         ],
         "summary": "Set Intensity",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/settings/plan-next-week": {
+      "put": {
+        "description": "When next week opens on its own if the person hasn't planned it. A moment already\npast this week opens it on the next request.",
+        "operationId": "setPlanNextWeek",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanNextWeekChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Set Plan Next Week",
         "tags": [
           "settings"
         ]

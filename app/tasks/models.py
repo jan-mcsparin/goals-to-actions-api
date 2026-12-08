@@ -218,9 +218,15 @@ class WeekCounts(ApiModel):
     opened (every task the read returns); expected for one that hasn't (what opening it would
     bring). Check-ins, deadlines and quit days are never counted."""
 
-    goal_sessions: int = Field(description="Tasks a goal's weekly target made.")
-    goals: int = Field(description="How many goals the goal sessions are for.")
-    upkeep: int = Field(description="Tasks a recurring item made.")
+    goal_sessions: int = Field(
+        description="Goal work: tasks a goal's weekly target made, and tasks a recurring item "
+        "under an aspiration made."
+    )
+    goals: int = Field(
+        description="How many goals the weekly-target tasks are for. A recurring item's "
+        "aspiration isn't counted."
+    )
+    upkeep: int = Field(description="Tasks a recurring item under no aspiration made.")
     added: int = Field(description="Tasks added by hand, a one-off goal's steps included.")
 
 

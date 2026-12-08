@@ -9,7 +9,7 @@ Each task: failing test first, then the change; one commit. API: ruff, ruff form
 - [x] 5. API: an edit matches tasks by day (`rework`)
 - [x] Checkpoint 1: the API's four checks and dbmate up/down by a Sonnet agent
 - [x] 6. Front end: types, mock, readback (and a kept old `weekday`)
-- [ ] 7. Front end: the form and edit sheet (Every week · Every month, day toggles, 1st–31st)
+- [x] 7. Front end: the form and edit sheet (Every week · Every month, day toggles, 1st–31st)
 - [ ] 8. Docs: data model, flow 3, screens README, checks 04, the brief's Built line
 - [ ] Checkpoint 2: both repos' checks, and a live check on the real API by a Sonnet agent
 - [ ] Review, then the PRs (merged together)

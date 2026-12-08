@@ -56,20 +56,25 @@ def test_more_tasks_than_days_go_one_a_day_however_full_the_days() -> None:
 
 
 def test_a_fixed_day_task_goes_on_its_day() -> None:
-    assert days_of(Group(ids(1), fixed_day=THU)) == [THU]
+    assert days_of(Group(ids(1), fixed_days=(THU,))) == [THU]
 
 
 def test_a_fixed_day_task_goes_on_its_day_however_full() -> None:
-    assert days_of(Group(ids(1), fixed_day=THU), load={THU: 9}) == [THU]
+    assert days_of(Group(ids(1), fixed_days=(THU,)), load={THU: 9}) == [THU]
 
 
 def test_a_fixed_day_task_whose_day_has_passed_goes_on_the_first_day() -> None:
-    assert days_of(Group(ids(1), fixed_day=MON), first_day=THU) == [THU]
+    assert days_of(Group(ids(1), fixed_days=(MON,)), first_day=THU) == [THU]
+
+
+def test_an_item_on_several_days_puts_each_task_on_its_own_day() -> None:
+    assert days_of(Group(ids(2), fixed_days=(MON, THU))) == [MON, THU]
+    assert days_of(Group(ids(2), fixed_days=(MON, THU)), first_day=WED) == [WED, THU]
 
 
 def test_nothing_is_placed_with_no_day_left() -> None:
     assert place(MON, MON + timedelta(days=7), {}, [Group(ids(3))]) == []
-    assert place(MON, MON + timedelta(days=7), {}, [Group(ids(1), fixed_day=SUN)]) == []
+    assert place(MON, MON + timedelta(days=7), {}, [Group(ids(1), fixed_days=(SUN,))]) == []
 
 
 def test_the_empty_week_places_nothing() -> None:
@@ -123,7 +128,7 @@ def random_groups(rng: random.Random) -> list[Group]:
     start = 1
     for _ in range(rng.randint(0, 5)):
         count = rng.randint(1, 9)
-        fixed = rng.choice([None, *WEEK]) if count == 1 else None
+        fixed = tuple(sorted(rng.sample(WEEK, count))) if count <= 7 and rng.random() < 0.3 else ()
         earlier = tuple(rng.choice([None, *WEEK]) for _ in range(rng.randint(0, 3)))
         starts = rng.choice([None, *WEEK, SUN + timedelta(days=3)])
         groups.append(Group(ids(count, start), fixed, starts, earlier))
@@ -150,7 +155,7 @@ def test_properties_hold_for_many_weeks() -> None:
                     assert p.day >= group.starts_on
         for group in groups:
             days = [p.day for p in placed if p.task_id in group.task_ids]
-            if group.fixed_day is None:
+            if not group.fixed_days:
                 assert len(set(days)) == len(days)
                 assert not set(days) & set(group.earlier_days)
         assert place(MON, first_day, dict(load), list(groups)) == placed
@@ -164,7 +169,7 @@ def test_every_task_is_placed_while_a_free_day_is_left() -> None:
         placed = place(MON, WED, {}, groups)
         assert len(placed) == sum(
             len(g.task_ids)
-            if g.fixed_day is not None
+            if g.fixed_days
             else min(len(g.task_ids), len([d for d in left if d not in g.earlier_days]))
             for g in groups
         )

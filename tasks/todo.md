@@ -1,13 +1,15 @@
-# 74: Count recurring items under an aspiration as goal work (review M8)
+# 75 + 121: Fixed-day items on several weekdays, or any day of the month (review M10)
 
-Each task: failing test first, then the fix; one commit. API: ruff, ruff format, mypy, pytest. Front end: `npm test`, `npm run lint`, `tsc`, `npm run build`.
+Each task: failing test first, then the change; one commit. API: ruff, ruff format, mypy, pytest. Front end: `npm test`, `npm run lint`, `tsc`, `npm run build`.
 
-- [x] 1. API: actual and day counts put an item under an aspiration in `goalSessions` (`fullness.actual`, `by_day`)
-- [x] 2. API: expected counts do the same (`expected_counts`); expected and actual agree once opened
-- [x] 3. API: `WeekCounts`/`DayCounts` descriptions, `openapi.json`
-- [x] Checkpoint 1: the API's four checks by a Sonnet agent
-- [x] 4. Front end: replay's bucket and the mock's `countsOf` follow the same rule; `npm run api:types`
-- [x] 5. Front end: counts line reads "N for goals" when `goals` is 0
-- [x] 6. Docs: product rule 11, screens README (Fullness), flows (Any week), the brief's Built line
-- [x] Checkpoint 2: both repos' checks, and a live check on Week (this week and an unopened one) by a Sonnet agent on the real API
-- [ ] Review, then the PRs
+- [x] 1. API: migration (`weekdays smallint[]`, `day_of_month` to 31), queries, `sqlc generate`; table tests
+- [x] 2. API: the contract (`weekdays`, day 1–31), `openapi.json`; tests move to `weekdays`
+- [x] 3. API: `due.fixed_days`, one slot per due day, month-end fallback; `test_due`
+- [x] 4. API: planner a day per task; later weeks and Coming up one occurrence per day
+- [x] 5. API: an edit matches tasks by day (`rework`)
+- [x] Checkpoint 1: the API's four checks and dbmate up/down by a Sonnet agent
+- [x] 6. Front end: types, mock, readback (and a kept old `weekday`)
+- [x] 7. Front end: the form and edit sheet (Every week · Every month, day toggles, 1st–31st)
+- [x] 8. Docs: data model, flow 3, screens README, checks 04, the brief's Built line
+- [x] Checkpoint 2: both repos' checks, and a live check on the real API by a Sonnet agent
+- [x] Review, then the PRs (merged together)

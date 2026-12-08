@@ -12,21 +12,21 @@ from uuid import UUID
 from sqlalchemy import Connection
 
 from app.db import planner
-from app.turnover.due import fixed_day
+from app.turnover.due import ItemSchedule, fixed_days
 
 
 @dataclass(frozen=True)
 class Group:
     """The new tasks of one goal or item, to place together.
 
-    `fixed_day` is a weekly or monthly item's day. `starts_on` is the goal's or item's start,
-    which nothing goes before. `earlier_days` are where the group's other sessions or recurring
-    tasks this week already are (`None` for one in the bank; a task added by hand under the
-    goal doesn't count): a group that has some takes the lightest day without one, rather
-    than being spread."""
+    `fixed_days` are a weekly or monthly item's days, one for each task. `starts_on` is the
+    goal's or item's start, which nothing goes before. `earlier_days` are where the group's
+    other sessions or recurring tasks this week already are (`None` for one in the bank; a task
+    added by hand under the goal doesn't count): a group that has some takes the lightest day
+    without one, rather than being spread."""
 
     task_ids: tuple[UUID, ...]
-    fixed_day: date | None = None
+    fixed_days: tuple[date, ...] = ()
     starts_on: date | None = None
     earlier_days: tuple[date | None, ...] = ()
 
@@ -60,8 +60,8 @@ def place(
 
 def days_for(group: Group, days: list[date], counts: dict[date, int]) -> list[date]:
     count = len(group.task_ids)
-    if group.fixed_day is not None:
-        return [max(group.fixed_day, days[0])] * count
+    if group.fixed_days:
+        return [max(day, days[0]) for day in group.fixed_days]
     if group.earlier_days:
         return beside(count, set(group.earlier_days), days, dict(counts))
     return spread(count, days, dict(counts))
@@ -140,7 +140,7 @@ def groups_of(
     return [
         Group(
             task_ids=tuple(row.task_id for row in rows),
-            fixed_day=fixed_day(rows[0].item_kind, rows[0].weekday, rows[0].day_of_month, week),
+            fixed_days=days_of_tasks(rows, week),
             starts_on=rows[0].starts_on,
             earlier_days=tuple(
                 row.planned_day
@@ -150,6 +150,26 @@ def groups_of(
         )
         for owner, rows in ordered
     ]
+
+
+def days_of_tasks(rows: list[planner.ListPlacementContextRow], week: date) -> tuple[date, ...]:
+    """A fixed-day item's day for each of its new tasks, by the task's number: Thursday for
+    task 2 of a Monday and Thursday item. One whose number names no day this week (an edit
+    left it a spare) takes the item's first."""
+    first = rows[0]
+    if first.item_kind not in ("weekly", "monthly"):
+        return ()
+    schedule = ItemSchedule(
+        first.item_kind,  # type: ignore[arg-type]
+        first.starts_on,
+        weekdays=tuple(first.weekdays or ()),
+        day_of_month=first.day_of_month,
+    )
+    days = fixed_days(schedule, week)
+    if not days:
+        return ()
+    fallback = min(days.values())
+    return tuple(days.get(row.number or 0, fallback) for row in rows)
 
 
 def owner_of(goal_id: UUID | None, item_id: UUID | None) -> UUID:

@@ -281,7 +281,7 @@ def test_a_retired_aspiration_has_no_priority(tasks_client: TestClient) -> None:
 def test_a_weekly_or_monthly_items_task_is_fixed_to_its_day(tasks_client: TestClient) -> None:
     create_item(
         tasks_client,
-        item(name="Water the plants", schedule={"kind": "weekly", "weekday": "thursday"}),
+        item(name="Water the plants", schedule={"kind": "weekly", "weekdays": ["thursday"]}),
     )
     create_item(
         tasks_client,
@@ -322,7 +322,7 @@ def test_a_fixed_day_task_that_carried_over_is_placed_like_any_task(
 ) -> None:
     create_item(
         tasks_client,
-        item(name="Water the plants", schedule={"kind": "weekly", "weekday": "thursday"}),
+        item(name="Water the plants", schedule={"kind": "weekly", "weekdays": ["thursday"]}),
     )
     connection.execute(
         text(
@@ -366,11 +366,11 @@ def test_a_recurring_items_task_with_no_goal_names_the_items_aspiration(
         item(
             name="Stretch",
             aspirationId=aspiration["id"],
-            schedule={"kind": "weekly", "weekday": "thursday"},
+            schedule={"kind": "weekly", "weekdays": ["thursday"]},
         ),
     )
     create_item(
-        tasks_client, item(name="Laundry", schedule={"kind": "weekly", "weekday": "thursday"})
+        tasks_client, item(name="Laundry", schedule={"kind": "weekly", "weekdays": ["thursday"]})
     )
 
     week = get_week(tasks_client, this_week())
@@ -432,7 +432,7 @@ def test_done_dropped_recurring_and_paused_goals_tasks_are_never_next_up(
     check_off(tasks_client, done["id"])
     dropped = add_task(tasks_client, title="Dropped", day="2026-11-19")
     assert tasks_client.post(f"/api/tasks/{dropped['id']}/drop").status_code == 200
-    create_item(tasks_client, item(schedule={"kind": "weekly", "weekday": "thursday"}))
+    create_item(tasks_client, item(schedule={"kind": "weekly", "weekdays": ["thursday"]}))
     goal = create_goal(tasks_client, lifting())
     add_task(tasks_client, title="Paused goal's", goalId=goal["id"], dueDate="2026-11-25")
     assert tasks_client.post(f"/api/goals/{goal['id']}/pause").status_code == 200

@@ -40,7 +40,7 @@ def week_tasks(client: TestClient) -> list[Any]:
 def todays_item(client: TestClient, kind: str = "weekly") -> Any:
     """A fixed-day item due today, and its task, on today."""
     schedule = (
-        {"kind": "weekly", "weekday": today().strftime("%A").lower()}
+        {"kind": "weekly", "weekdays": [today().strftime("%A").lower()]}
         if kind == "weekly"
         else {"kind": "monthly", "dayOfMonth": today().day}
     )
@@ -125,7 +125,7 @@ def test_once_moved_an_edit_to_its_item_leaves_it_where_it_was_put(
 
     renamed = edit(tasks_client, created, name="Water the ferns")
     assert plants_day_named(tasks_client, "Water the ferns") == tomorrow.isoformat()
-    edit(tasks_client, renamed, schedule={"kind": "weekly", "weekday": "saturday"})
+    edit(tasks_client, renamed, schedule={"kind": "weekly", "weekdays": ["saturday"]})
 
     assert plants_day_named(tasks_client, "Water the ferns") == tomorrow.isoformat()
 

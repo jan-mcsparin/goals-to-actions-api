@@ -312,9 +312,9 @@ def test_once_opened_a_week_counts_what_was_expected(
 def items_under_and_not(client: TestClient) -> None:
     """Stretching on Thursdays under Be fit; the trash on Fridays under nothing."""
     fit = create_aspiration(client, "Be fit")
-    stretch = {"kind": "weekly", "weekday": "thursday"}
+    stretch = {"kind": "weekly", "weekdays": ["thursday"]}
     create_item(client, item(name="Stretch", schedule=stretch, aspirationId=fit["id"]))
-    create_item(client, item(schedule={"kind": "weekly", "weekday": "friday"}))
+    create_item(client, item(schedule={"kind": "weekly", "weekdays": ["friday"]}))
 
 
 GOAL_WORK_AND_UPKEEP = {"goalSessions": 1, "goals": 0, "upkeep": 1, "added": 0}
@@ -344,6 +344,25 @@ def test_a_later_week_expects_an_item_under_an_aspiration_as_goal_work(
 
 
 # Fixed-day occurrences, check-ins and deadlines
+
+
+def test_a_later_week_lists_and_expects_each_due_day(tasks_client: TestClient) -> None:
+    stretch = create_item(
+        tasks_client,
+        item(name="Stretch", schedule={"kind": "weekly", "weekdays": ["monday", "thursday"]}),
+    )
+    card = create_item(
+        tasks_client, item(name="Pay the card", schedule={"kind": "monthly", "dayOfMonth": 31})
+    )
+
+    week = get_week(tasks_client, date(2026, 11, 30))
+
+    assert week["occurrences"] == [
+        {"recurringItemId": card["id"], "title": "Pay the card", "day": "2026-11-30"},
+        {"recurringItemId": stretch["id"], "title": "Stretch", "day": "2026-11-30"},
+        {"recurringItemId": stretch["id"], "title": "Stretch", "day": "2026-12-03"},
+    ]
+    assert week["counts"]["upkeep"] == 3
 
 
 def test_a_week_that_has_not_opened_works_out_its_fixed_day_items(

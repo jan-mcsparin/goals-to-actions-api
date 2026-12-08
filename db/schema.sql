@@ -278,7 +278,6 @@ CREATE TABLE public.recurring_items (
     aspiration_id uuid,
     from_goal_id uuid,
     schedule_kind text NOT NULL,
-    weekday smallint,
     day_of_month smallint,
     times smallint,
     period text,
@@ -287,20 +286,21 @@ CREATE TABLE public.recurring_items (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
-    CONSTRAINT recurring_items_day_of_month_check CHECK (((day_of_month >= 1) AND (day_of_month <= 28))),
+    weekdays smallint[],
+    CONSTRAINT recurring_items_day_of_month_check CHECK (((day_of_month >= 1) AND (day_of_month <= 31))),
     CONSTRAINT recurring_items_name_not_blank CHECK ((btrim(name) <> ''::text)),
     CONSTRAINT recurring_items_once_in_a_longer_period CHECK (((period = 'week'::text) OR (times = 1))),
     CONSTRAINT recurring_items_period_check CHECK ((period = ANY (ARRAY['week'::text, 'two_weeks'::text, 'month'::text]))),
     CONSTRAINT recurring_items_schedule_fits_kind CHECK (
 CASE schedule_kind
-    WHEN 'weekly'::text THEN ((weekday IS NOT NULL) AND (day_of_month IS NULL) AND (times IS NULL) AND (period IS NULL))
-    WHEN 'monthly'::text THEN ((day_of_month IS NOT NULL) AND (weekday IS NULL) AND (times IS NULL) AND (period IS NULL))
-    WHEN 'flexible'::text THEN ((times IS NOT NULL) AND (period IS NOT NULL) AND (weekday IS NULL) AND (day_of_month IS NULL))
+    WHEN 'weekly'::text THEN ((weekdays IS NOT NULL) AND (day_of_month IS NULL) AND (times IS NULL) AND (period IS NULL))
+    WHEN 'monthly'::text THEN ((day_of_month IS NOT NULL) AND (weekdays IS NULL) AND (times IS NULL) AND (period IS NULL))
+    WHEN 'flexible'::text THEN ((times IS NOT NULL) AND (period IS NOT NULL) AND (weekdays IS NULL) AND (day_of_month IS NULL))
     ELSE NULL::boolean
 END),
     CONSTRAINT recurring_items_schedule_kind_check CHECK ((schedule_kind = ANY (ARRAY['weekly'::text, 'monthly'::text, 'flexible'::text]))),
     CONSTRAINT recurring_items_times_check CHECK (((times >= 1) AND (times <= 6))),
-    CONSTRAINT recurring_items_weekday_check CHECK (((weekday >= 1) AND (weekday <= 7)))
+    CONSTRAINT recurring_items_weekdays_check CHECK ((((cardinality(weekdays) >= 1) AND (cardinality(weekdays) <= 7)) AND (weekdays <@ ARRAY[(1)::smallint, (2)::smallint, (3)::smallint, (4)::smallint, (5)::smallint, (6)::smallint, (7)::smallint])))
 );
 
 
@@ -1235,4 +1235,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261205000100'),
     ('20261207000000'),
     ('20261207100000'),
-    ('20261207100100');
+    ('20261207100100'),
+    ('20261208100000');

@@ -21,7 +21,11 @@ def test_a_goal_starting_after_the_week_gets_none() -> None:
 
 
 def test_a_weekly_item_makes_one_task() -> None:
-    assert expected_item_tasks(ItemSchedule("weekly", STARTS, weekday=2), DEC_7) == 1
+    assert expected_item_tasks(ItemSchedule("weekly", STARTS, weekdays=(2,)), DEC_7) == 1
+
+
+def test_an_item_on_two_weekdays_makes_two() -> None:
+    assert expected_item_tasks(ItemSchedule("weekly", STARTS, weekdays=(1, 4)), DEC_7) == 2
 
 
 def test_a_monthly_item_makes_one_in_the_week_its_day_falls_in() -> None:
@@ -61,5 +65,5 @@ def test_a_flexible_item_starting_inside_a_period_counts_in_its_first_week() -> 
 
 
 def test_an_item_starting_after_the_week_makes_none() -> None:
-    later = ItemSchedule("weekly", date(2026, 12, 15), weekday=1)
+    later = ItemSchedule("weekly", date(2026, 12, 15), weekdays=(1,))
     assert expected_item_tasks(later, DEC_7) == 0

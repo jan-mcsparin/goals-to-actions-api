@@ -13,8 +13,8 @@ from app.db import models
 
 
 LIST_PLACEMENT_CONTEXT = """-- name: list_placement_context \\:many
-select tasks.id as task_id, tasks.goal_id, tasks.recurring_item_id, task_weeks.week,
-  items.schedule_kind as item_kind, items.weekday, items.day_of_month,
+select tasks.id as task_id, tasks.goal_id, tasks.recurring_item_id, task_weeks.week, tasks.number,
+  items.schedule_kind as item_kind, items.weekdays, items.day_of_month,
   items.aspiration_id as item_aspiration_id,
   coalesce(goals.start_date, items.starts_on)\\:\\:date as starts_on,
   coalesce(goals.created_at, items.created_at)\\:\\:timestamptz as made_at,
@@ -40,8 +40,9 @@ class ListPlacementContextRow(pydantic.BaseModel):
     goal_id: Optional[uuid.UUID]
     recurring_item_id: Optional[uuid.UUID]
     week: datetime.date
+    number: Optional[int]
     item_kind: Optional[str]
-    weekday: Optional[int]
+    weekdays: Optional[List[int]]
     day_of_month: Optional[int]
     item_aspiration_id: Optional[uuid.UUID]
     starts_on: datetime.date
@@ -104,13 +105,14 @@ class Querier:
                 goal_id=row[1],
                 recurring_item_id=row[2],
                 week=row[3],
-                item_kind=row[4],
-                weekday=row[5],
-                day_of_month=row[6],
-                item_aspiration_id=row[7],
-                starts_on=row[8],
-                made_at=row[9],
-                aspiration_position=row[10],
+                number=row[4],
+                item_kind=row[5],
+                weekdays=row[6],
+                day_of_month=row[7],
+                item_aspiration_id=row[8],
+                starts_on=row[9],
+                made_at=row[10],
+                aspiration_position=row[11],
             )
 
     def list_week_places(self, *, user_id: uuid.UUID, week: datetime.date) -> Iterator[ListWeekPlacesRow]:

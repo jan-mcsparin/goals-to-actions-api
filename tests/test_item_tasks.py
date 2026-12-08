@@ -26,7 +26,7 @@ def items_client(client: TestClient) -> Iterator[TestClient]:
 
 
 def weekly(name: str, weekday: str) -> dict[str, Any]:
-    return item(name=name, schedule={"kind": "weekly", "weekday": weekday}, startsOn=WEDNESDAY)
+    return item(name=name, schedule={"kind": "weekly", "weekdays": [weekday]}, startsOn=WEDNESDAY)
 
 
 def item_tasks(client: TestClient, week: date) -> list[Any]:
@@ -106,6 +106,44 @@ def test_a_weekly_item_for_a_later_day_goes_on_its_day(items_client: TestClient)
     create(items_client, weekly("Water the plants", "friday"))
 
     assert days_of(items_client, WEEK) == ["2026-11-20"]
+
+
+def test_an_item_on_several_weekdays_has_a_task_on_each_day(
+    items_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    body = item(
+        name="Stretch",
+        schedule={"kind": "weekly", "weekdays": ["monday", "thursday", "friday"]},
+        startsOn=WEDNESDAY,
+    )
+    item_id = create(items_client, body)["id"]
+
+    # Monday was before it started.
+    assert days_of(items_client, WEEK) == ["2026-11-19", "2026-11-20"]
+    create(items_client, body, item_id)
+    assert days_of(items_client, WEEK) == ["2026-11-19", "2026-11-20"]
+
+    fixed_clock.instant = datetime(2026, 11, 23, 19, 0, tzinfo=UTC)
+    # Last week's undone Thursday and Friday roll over into the bank.
+    assert days_of(items_client, NEXT_WEEK) == [
+        "2026-11-23",
+        "2026-11-26",
+        "2026-11-27",
+        None,
+        None,
+    ]
+
+
+def test_an_item_on_the_31st_goes_on_the_last_day_of_a_shorter_month(
+    items_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    body = item(
+        name="Pay the card", schedule={"kind": "monthly", "dayOfMonth": 31}, startsOn=WEDNESDAY
+    )
+    create(items_client, body)
+
+    fixed_clock.instant = datetime(2026, 11, 30, 19, 0, tzinfo=UTC)
+    assert days_of(items_client, date(2026, 11, 30)) == ["2026-11-30"]
 
 
 def test_a_monthly_item_for_today_goes_on_today(items_client: TestClient) -> None:

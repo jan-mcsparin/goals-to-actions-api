@@ -1,6 +1,6 @@
 # Spec: A fixed-day task carries its item's days
 
-Status: approved 2026-12-09, the decision as recommended; plan in `../tasks/plan.md`. Issue: [#93](https://github.com/jan-mcsparin/goals-to-actions-api/issues/93), for front end [#140](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/140). Found in review of [`recurring-days`](recurring-days.md) (#75). The front end's [`specs/140-fixed-day-note.md`](../../web-frontend/specs/140-fixed-day-note.md) waits on it.
+Status: built 2026-12-09 (plan in `../tasks/plan.md`; what changed while building is under As built). Approved the same day, the decision as recommended. Issue: [#93](https://github.com/jan-mcsparin/goals-to-actions-api/issues/93), for front end [#140](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/140). Found in review of [`recurring-days`](recurring-days.md) (#75). The front end's [`specs/140-fixed-day-note.md`](../../web-frontend/specs/140-fixed-day-note.md) waits on it.
 
 ## Objective
 

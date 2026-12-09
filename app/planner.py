@@ -77,7 +77,7 @@ def replan(
     the moves, and only where the day changes. Nothing goes to the bank: a group in which a
     task on a day finds none keeps all its days, and counts on them for the groups after."""
     ordered = [ahead_of_the_bank(group, current) for group in groups]
-    stuck = [group for group in ordered if not fits(week, first_day, load, ordered, group, current)]
+    stuck = [group for group in ordered if not fits(week, first_day, group, current)]
     counts = Counter(load)
     for group in stuck:
         counts.update(day for task_id in group.task_ids if (day := current[task_id]) is not None)
@@ -116,16 +116,11 @@ def ahead_of_the_bank(group: Group, current: Mapping[UUID, date | None]) -> Grou
     return replace(group, task_ids=tuple(order))
 
 
-def fits(
-    week: date,
-    first_day: date,
-    load: Mapping[date, int],
-    groups: Sequence[Group],
-    group: Group,
-    current: Mapping[UUID, date | None],
-) -> bool:
-    """Whether every one of the group's tasks now on a day would find a day."""
-    placed = {placement.task_id for placement in place(week, first_day, load, groups)}
+def fits(week: date, first_day: date, group: Group, current: Mapping[UUID, date | None]) -> bool:
+    """Whether every one of the group's tasks now on a day would find a day. How many find
+    one depends only on the days left and the group's earlier days, never on the load, so
+    the group is placed on its own."""
+    placed = {placement.task_id for placement in place(week, first_day, {}, [group])}
     return all(task_id in placed for task_id in group.task_ids if current[task_id] is not None)
 
 

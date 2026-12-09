@@ -15,6 +15,7 @@ from app.db.tasks import (
 )
 from app.goals.models import Label, WeeklyTarget, WeekProgress
 from app.quitting.models import WeekQuitGoal
+from app.recurring_items.models import MonthlySchedule, WeeklySchedule, weekly_from_numbers
 from app.schemas import ApiModel
 from app.turnover.endings import ending_of
 from app.weeks import WeekStatus
@@ -100,6 +101,11 @@ class Task(ApiModel):
         "go to the bank, and moves only within its week. One that carried over is placed like "
         "any task."
     )
+    fixed_schedule: WeeklySchedule | MonthlySchedule | None = Field(
+        default=None,
+        description="Its item's days, set exactly when `fixedDay` is: the task sheet names "
+        'them ("it stays on Mondays and Thursdays", "it stays on the 1st").',
+    )
     due_date: date | None
     time_of_day: TimeOfDay | None
     value_logged: float | None
@@ -141,6 +147,7 @@ class Task(ApiModel):
             ),
             recurring_item_id=row.recurring_item_id,
             fixed_day=is_fixed_day(row.item_kind, row.carried_over),
+            fixed_schedule=fixed_schedule_of(row),
             due_date=row.due_date,
             time_of_day=TimeOfDay.from_columns(row.time_kind, row.time_of_day),
             value_logged=None if row.value_logged is None else float(row.value_logged),
@@ -174,6 +181,17 @@ def is_fixed_day(item_kind: str | None, carried_over: int) -> bool:
     """From a weekly or monthly item, in the week it was due: it doesn't go to the bank, and
     moves only within its week."""
     return item_kind in FIXED_KINDS and carried_over == 0
+
+
+def fixed_schedule_of(row: TaskRow) -> WeeklySchedule | MonthlySchedule | None:
+    """The item's days, for a fixed-day task only."""
+    if not is_fixed_day(row.item_kind, row.carried_over):
+        return None
+    if row.item_kind == "weekly":
+        assert row.item_weekdays
+        return weekly_from_numbers(row.item_weekdays)
+    assert row.item_day_of_month is not None
+    return MonthlySchedule(kind="monthly", day_of_month=row.item_day_of_month)
 
 
 def still_matters(

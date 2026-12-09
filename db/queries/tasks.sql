@@ -29,6 +29,7 @@ select tasks.*, shown.week, shown.planned_day, shown.placed_by_hand,
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
   aspirations.position as aspiration_position,
   items.schedule_kind as item_kind, items.period as item_period,
+  items.weekdays as item_weekdays, items.day_of_month as item_day_of_month,
   (select count(*) from task_weeks rolled
     where rolled.task_id = tasks.id and rolled.outcome = 'rolled_over'
       and rolled.deleted_at is null
@@ -61,6 +62,7 @@ select tasks.*, task_weeks.week, task_weeks.planned_day, task_weeks.placed_by_ha
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
   aspirations.position as aspiration_position,
   items.schedule_kind as item_kind, items.period as item_period,
+  items.weekdays as item_weekdays, items.day_of_month as item_day_of_month,
   (select count(*) from task_weeks rolled
     where rolled.task_id = tasks.id and rolled.outcome = 'rolled_over'
       and rolled.deleted_at is null
@@ -124,6 +126,7 @@ select tasks.*, shown.week, shown.planned_day, shown.placed_by_hand,
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
   aspirations.position as aspiration_position,
   items.schedule_kind as item_kind, items.period as item_period,
+  items.weekdays as item_weekdays, items.day_of_month as item_day_of_month,
   (select count(*) from task_weeks rolled
     where rolled.task_id = tasks.id and rolled.outcome = 'rolled_over'
       and rolled.deleted_at is null
@@ -169,7 +172,8 @@ select tasks.*, null::date as week, null::date as planned_day, false as placed_b
   goals.label as goal_label,
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
   aspirations.position as aspiration_position,
-  null::text as item_kind, null::text as item_period, 0::integer as rolled_since_answer,
+  null::text as item_kind, null::text as item_period,
+  null::smallint[] as item_weekdays, null::smallint as item_day_of_month, 0::integer as rolled_since_answer,
   0::integer as carried_over
 from tasks
 left join goals on goals.id = tasks.goal_id and goals.deleted_at is null
@@ -268,6 +272,7 @@ select tasks.*, in_play.week, in_play.planned_day, in_play.placed_by_hand,
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
   aspirations.position as aspiration_position,
   null::text as item_kind, null::text as item_period,
+  null::smallint[] as item_weekdays, null::smallint as item_day_of_month,
   (select count(*) from task_weeks rolled
     where rolled.task_id = tasks.id and rolled.outcome = 'rolled_over'
       and rolled.deleted_at is null

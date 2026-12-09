@@ -102,6 +102,7 @@ def test_a_task_with_no_day_goes_to_this_weeks_bank(
         "aspiration": None,
         "recurringItemId": None,
         "fixedDay": False,
+        "fixedSchedule": None,
         "dueDate": None,
         "timeOfDay": {"kind": "by", "time": "18:00"},
         "valueLogged": None,

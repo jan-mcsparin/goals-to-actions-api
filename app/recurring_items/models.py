@@ -74,12 +74,15 @@ Schedule = Annotated[
 ]
 
 
+def weekly_from_numbers(weekdays: list[int]) -> WeeklySchedule:
+    """A weekly schedule from its stored ISO weekday numbers (Monday is 1)."""
+    return WeeklySchedule(kind="weekly", weekdays=[WEEKDAYS[weekday - 1] for weekday in weekdays])
+
+
 def schedule_from_row(row: rows.RecurringItem) -> Schedule:
     if row.schedule_kind == "weekly":
         assert row.weekdays
-        return WeeklySchedule(
-            kind="weekly", weekdays=[WEEKDAYS[weekday - 1] for weekday in row.weekdays]
-        )
+        return weekly_from_numbers(row.weekdays)
     if row.schedule_kind == "monthly":
         assert row.day_of_month is not None
         return MonthlySchedule(kind="monthly", day_of_month=row.day_of_month)

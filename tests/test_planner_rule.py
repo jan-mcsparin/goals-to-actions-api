@@ -231,3 +231,11 @@ def test_replan_keeps_tasks_already_on_a_chosen_day_and_moves_only_the_rest() ->
     moves = replan(MON, THU, {SUN: 1}, [Group((a, b, c))], {a: FRI, b: SAT, c: SUN})
 
     assert moves == [Move(c, SUN, THU)]
+
+
+def test_replan_gives_the_only_free_day_to_a_task_on_a_day_before_one_in_the_bank() -> None:
+    a, b = ids(2)
+    # Saturday holds a session moved by hand and one the app put there; Sunday is free.
+    group = Group((a, b), earlier_days=(SAT,))
+
+    assert replan(MON, SAT, {}, [group], {a: None, b: SAT}) == [Move(b, SAT, SUN)]

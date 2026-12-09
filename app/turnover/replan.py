@@ -63,16 +63,17 @@ def undo_replan(
     the re-plan put it, open and not placed by hand since, and only onto the bank or a day of
     the week from today on. Anything else is left as it is."""
     lock_user(connection, user_id)
-    queries = planner.Querier(connection)
-    for move in moves:
-        if move.from_day is not None and not today <= move.from_day <= week + timedelta(days=6):
-            continue
-        queries.undo_generated_move(
-            planner.UndoGeneratedMoveParams(
-                from_day=move.from_day,
-                task_id=move.task_id,
-                user_id=user_id,
-                week=week,
-                to_day=move.to_day,
-            )
+    last = week + timedelta(days=6)
+    back = [move for move in moves if move.from_day is None or today <= move.from_day <= last]
+    if not back:
+        return
+    planner.Querier(connection).undo_generated_moves(
+        planner.UndoGeneratedMovesParams(
+            to_bank=[move.from_day is None for move in back],
+            task_ids=[move.task_id for move in back],
+            from_days=[move.from_day or move.to_day for move in back],
+            user_id=user_id,
+            week=week,
+            to_days=[move.to_day for move in back],
         )
+    )

@@ -114,6 +114,20 @@ def test_a_candidate_in_the_bank_is_listed_with_no_day(opened: Connection) -> No
     assert candidates(opened, nov(19))[session] is None
 
 
+def undo_rows(connection: Connection, *moves: tuple[UUID, date | None, date]) -> int:
+    """`UndoGeneratedMoves` over (task, from, to) moves; `None` for from is the bank."""
+    return planner.Querier(connection).undo_generated_moves(
+        planner.UndoGeneratedMovesParams(
+            to_bank=[from_day is None for _, from_day, _ in moves],
+            task_ids=[task_id for task_id, _, _ in moves],
+            from_days=[from_day or to_day for _, from_day, to_day in moves],
+            user_id=FIXED_USER_ID,
+            week=WEEK,
+            to_days=[to_day for _, _, to_day in moves],
+        )
+    )
+
+
 def test_moving_and_undoing_skip_a_row_placed_by_hand(opened: Connection) -> None:
     queries = planner.Querier(opened)
     session = task_on(opened, "Lifting session", nov(20))
@@ -121,19 +135,11 @@ def test_moving_and_undoing_skip_a_row_placed_by_hand(opened: Connection) -> Non
     moved = queries.move_generated_task(
         day=nov(19), task_id=session, user_id=FIXED_USER_ID, week=WEEK
     )
-    undone_elsewhere = queries.undo_generated_move(
-        planner.UndoGeneratedMoveParams(
-            from_day=nov(20), task_id=session, user_id=FIXED_USER_ID, week=WEEK, to_day=nov(22)
-        )
-    )
+    undone_elsewhere = undo_rows(opened, (session, nov(20), nov(22)))
     opened.execute(
         text("update task_weeks set placed_by_hand = true where task_id = :id"), {"id": session}
     )
-    undone_by_hand = queries.undo_generated_move(
-        planner.UndoGeneratedMoveParams(
-            from_day=nov(20), task_id=session, user_id=FIXED_USER_ID, week=WEEK, to_day=nov(19)
-        )
-    )
+    undone_by_hand = undo_rows(opened, (session, nov(20), nov(19)))
     moved_by_hand = queries.move_generated_task(
         day=nov(21), task_id=session, user_id=FIXED_USER_ID, week=WEEK
     )
@@ -141,17 +147,15 @@ def test_moving_and_undoing_skip_a_row_placed_by_hand(opened: Connection) -> Non
     assert (moved, undone_elsewhere, undone_by_hand, moved_by_hand) == (1, 0, 0, 0)
 
 
-def test_undo_puts_a_row_back_in_the_bank(opened: Connection) -> None:
-    session = task_on(opened, "Lifting session", nov(20))
+def test_one_undo_puts_rows_back_on_their_days_and_in_the_bank(opened: Connection) -> None:
+    to_bank = task_on(opened, "Lifting session", nov(20))
+    to_a_day = task_on(opened, "Lifting session", nov(22))
 
-    undone = planner.Querier(opened).undo_generated_move(
-        planner.UndoGeneratedMoveParams(
-            from_day=None, task_id=session, user_id=FIXED_USER_ID, week=WEEK, to_day=nov(20)
-        )
-    )
+    undone = undo_rows(opened, (to_bank, None, nov(20)), (to_a_day, nov(19), nov(22)))
 
-    assert undone == 1
-    assert candidates(opened, nov(19))[session] is None
+    assert undone == 2
+    found = candidates(opened, nov(19))
+    assert (found[to_bank], found[to_a_day]) == (None, nov(19))
 
 
 # The route, through the client: Wednesday 18 Nov, the week opened as `opened` says.

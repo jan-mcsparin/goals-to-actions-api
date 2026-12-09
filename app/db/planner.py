@@ -145,21 +145,29 @@ class PlaceGeneratedTaskParams(pydantic.BaseModel):
     first_day: datetime.date
 
 
-UNDO_GENERATED_MOVE = """-- name: undo_generated_move \\:execrows
-update task_weeks set planned_day = :p1\\:\\:date
-where task_id = :p2 and user_id = :p3
-  and week = :p4\\:\\:date and deleted_at is null
-  and planned_day = :p5\\:\\:date
-  and not placed_by_hand and outcome is null
+UNDO_GENERATED_MOVES = """-- name: undo_generated_moves \\:execrows
+update task_weeks
+set planned_day = case
+  when (:p1\\:\\:boolean[])[array_position(:p2\\:\\:uuid[], task_weeks.task_id)]
+  then null
+  else (:p3\\:\\:date[])[array_position(:p2\\:\\:uuid[], task_weeks.task_id)]
+end
+where task_weeks.task_id = any(:p2\\:\\:uuid[])
+  and task_weeks.user_id = :p4
+  and task_weeks.week = :p5\\:\\:date and task_weeks.deleted_at is null
+  and task_weeks.planned_day
+    = (:p6\\:\\:date[])[array_position(:p2\\:\\:uuid[], task_weeks.task_id)]
+  and not task_weeks.placed_by_hand and task_weeks.outcome is null
 """
 
 
-class UndoGeneratedMoveParams(pydantic.BaseModel):
-    from_day: Optional[datetime.date]
-    task_id: uuid.UUID
+class UndoGeneratedMovesParams(pydantic.BaseModel):
+    to_bank: List[bool]
+    task_ids: List[uuid.UUID]
+    from_days: List[datetime.date]
     user_id: uuid.UUID
     week: datetime.date
-    to_day: datetime.date
+    to_days: List[datetime.date]
 
 
 class Querier:
@@ -242,12 +250,13 @@ class Querier:
         })
         return result.rowcount
 
-    def undo_generated_move(self, arg: UndoGeneratedMoveParams) -> int:
-        result = self._conn.execute(sqlalchemy.text(UNDO_GENERATED_MOVE), {
-            "p1": arg.from_day,
-            "p2": arg.task_id,
-            "p3": arg.user_id,
-            "p4": arg.week,
-            "p5": arg.to_day,
+    def undo_generated_moves(self, arg: UndoGeneratedMovesParams) -> int:
+        result = self._conn.execute(sqlalchemy.text(UNDO_GENERATED_MOVES), {
+            "p1": arg.to_bank,
+            "p2": arg.task_ids,
+            "p3": arg.from_days,
+            "p4": arg.user_id,
+            "p5": arg.week,
+            "p6": arg.to_days,
         })
         return result.rowcount

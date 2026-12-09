@@ -89,11 +89,19 @@ where task_id = sqlc.arg(task_id) and user_id = sqlc.arg(user_id)
   and week = sqlc.arg(week)::date and deleted_at is null
   and not placed_by_hand and outcome is null;
 
--- Undoing a re-plan: a row goes back to `from` (null is the bank) only if it is still where
--- the re-plan put it, open, and not placed by hand since.
--- name: UndoGeneratedMove :execrows
-update task_weeks set planned_day = sqlc.narg(from_day)::date
-where task_id = sqlc.arg(task_id) and user_id = sqlc.arg(user_id)
-  and week = sqlc.arg(week)::date and deleted_at is null
-  and planned_day = sqlc.arg(to_day)::date
-  and not placed_by_hand and outcome is null;
+-- Undoing a re-plan, every move in one statement: the row at each `task_ids` position goes
+-- back to the bank (`to_bank`) or to `from_days`, only if it is still on `to_days`, open, and
+-- not placed by hand since. A bank move's `from_days` entry is unused.
+-- name: UndoGeneratedMoves :execrows
+update task_weeks
+set planned_day = case
+  when (sqlc.arg(to_bank)::boolean[])[array_position(sqlc.arg(task_ids)::uuid[], task_weeks.task_id)]
+  then null
+  else (sqlc.arg(from_days)::date[])[array_position(sqlc.arg(task_ids)::uuid[], task_weeks.task_id)]
+end
+where task_weeks.task_id = any(sqlc.arg(task_ids)::uuid[])
+  and task_weeks.user_id = sqlc.arg(user_id)
+  and task_weeks.week = sqlc.arg(week)::date and task_weeks.deleted_at is null
+  and task_weeks.planned_day
+    = (sqlc.arg(to_days)::date[])[array_position(sqlc.arg(task_ids)::uuid[], task_weeks.task_id)]
+  and not task_weeks.placed_by_hand and task_weeks.outcome is null;

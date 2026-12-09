@@ -3,7 +3,7 @@
 Each task: failing test first, then the change; one commit. API: ruff, ruff format, mypy, pytest. Front end: `nvm use`, then `npm test`, `npm run lint`, `tsc`, `npm run build`.
 
 - [x] 1. API: `ListReplanCandidates`, `MoveGeneratedTask`, `UndoGeneratedMove`; `sqlc generate`; query tests
-- [ ] 2. API: `planner.replan` (pure); `test_planner_rule`
+- [x] 2. API: `planner.replan` (pure); `test_planner_rule`
 - [ ] 3. API: `replanWeek` (rule, route, models, `openapi.json`); `test_replan`, repeats, lock
 - [ ] 4. API: `undoReplan` (rule, route, `openapi.json`); tests, repeats, lock
 - [ ] Checkpoint 1: the API's four checks by a Sonnet agent; contract reviewed

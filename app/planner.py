@@ -5,7 +5,7 @@ things"). `place_new_work` is the hook opening a week and every change call."""
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
@@ -56,6 +56,59 @@ def place(
             counts[day] += 1
             placed.append(Placement(task_id, day))
     return placed
+
+
+@dataclass(frozen=True)
+class Move:
+    task_id: UUID
+    from_day: date | None
+    to_day: date
+
+
+def replan(
+    week: date,
+    first_day: date,
+    load: Mapping[date, int],
+    groups: Sequence[Group],
+    current: Mapping[UUID, date | None],
+) -> list[Move]:
+    """Re-planning a week (spec `replan`): `place` over the candidates as if lifted, where
+    `current` is each candidate's day (`None` for the bank) and `load` leaves them out. Gives
+    the moves, and only where the day changes. Nothing goes to the bank: a group in which a
+    task on a day finds none keeps all its days, and counts on them for the groups after."""
+    ordered = [ahead_of_the_bank(group, current) for group in groups]
+    stuck = [group for group in ordered if not fits(week, first_day, load, ordered, group, current)]
+    counts = Counter(load)
+    for group in stuck:
+        counts.update(day for task_id in group.task_ids if (day := current[task_id]) is not None)
+    free = [group for group in ordered if group not in stuck]
+    return [
+        Move(placement.task_id, current[placement.task_id], placement.day)
+        for placement in place(week, first_day, counts, free)
+        if current[placement.task_id] != placement.day
+    ]
+
+
+def ahead_of_the_bank(group: Group, current: Mapping[UUID, date | None]) -> Group:
+    """The group's tasks on days first, by day, then those in the bank: when days run short,
+    it's a bank task that finds none."""
+    order = sorted(
+        group.task_ids, key=lambda task_id: (current[task_id] is None, current[task_id] or date.min)
+    )
+    return replace(group, task_ids=tuple(order))
+
+
+def fits(
+    week: date,
+    first_day: date,
+    load: Mapping[date, int],
+    groups: Sequence[Group],
+    group: Group,
+    current: Mapping[UUID, date | None],
+) -> bool:
+    """Whether every one of the group's tasks now on a day would find a day."""
+    placed = {placement.task_id for placement in place(week, first_day, load, groups)}
+    return all(task_id in placed for task_id in group.task_ids if current[task_id] is not None)
 
 
 def days_for(group: Group, days: list[date], counts: dict[date, int]) -> list[date]:

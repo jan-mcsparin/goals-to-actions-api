@@ -1,62 +1,96 @@
-# Plan: fixed-day items on several weekdays, or any day of the month (#75 + front end #121, review M10)
+# Plan: re-plan a week on request, with undo (#77 + front end #123, review part E)
 
-Spec: [`specs/recurring-days.md`](../specs/recurring-days.md) (final, decisions settled 2026-12-08).
+Specs: [`specs/replan.md`](../specs/replan.md) and [`../web-frontend/specs/123-replan.md`](../../web-frontend/specs/123-replan.md), both approved 2026-12-09. One plan for both repos, as #75's.
 
 ## Overview
 
-A weekly item takes one to seven weekdays (`weekdays`), each due day its own task; a monthly item takes the 1st to the 31st, falling back to the month's last day. The API changes the contract (`weekday` → `weekdays`), so the front end's form, readback and mock (#121) ship in the same release: the API and front-end PRs merge together.
+Two new API writes, `replanWeek` and `undoReplan`, run the planner's existing `place` again over the app's own open recurring work: on days from the first day on, and in the bank. They return the moves, and undo sends them back. There's no migration: `task_weeks.placed_by_hand` is all it needs. The front end adds a quiet link and sheet on Week and a toast with undo. Its changes are additions only, so the API can merge first; the front end follows once `openapi.json` has the new routes.
 
 ## Dependency graph
 
 ```
-migration + sqlc (weekdays smallint[], day_of_month ≤ 31)
-  └── models (contract) ── openapi.json ── front end: types, mock, readback, form
-  └── due.fixed_days (pure)
-        ├── item_slots / expected_item_tasks ── opening a week, later weeks, Coming up
-        ├── planner Group: a day per task
-        └── rework: match by day (edit)
+planner.sql: ListReplanCandidates, MoveGeneratedTask, UndoGeneratedMove ── sqlc generate
+  └── planner.replan (pure, reuses place / groups_of)
+        └── replan_week, undo_replan (rules) ── routes + models ── openapi.json
+              └── front end: types, realPlan + mock ── domain/replan.ts ── useWeek ── ReplanSheet + Week
+                                                                                         └── docs, checks
 ```
 
 ## Decisions made here
 
-- **Slot number = the day's place in the item's weekdays** (Mon+Thu: Monday is 1, Thursday 2). A monthly item keeps slot 1. Existing tasks keep their keys, since a one-day item's only day is slot 1.
-- **`fixed_days(schedule, week) -> dict[int, date]`** replaces `fixed_day` everywhere; callers that need one day per task look it up by slot number.
-- **Front-end form (#121), proposed:** under **Fixed day**, a choice **Every week · Every month**. Every week shows seven toggle buttons, Mon to Sun, in a group labelled by a visible "On" (the last one on can't be turned off). Every month shows a **Day** select, 1st to 31st, with "In shorter months, the last day." under it when it's the 29th to 31st. Readback: "Every Monday and Thursday", "Every Monday, Wednesday and Friday", all seven "Every day"; monthly 31 "Monthly on the last day", otherwise "Monthly on the 30th". The task sheet keeps "it stays on Thursdays." (true per task: each task has its own day).
+- **`replan` is pure.** It takes the week, the first day, the load without the candidates, the groups (`groups_of` over the candidates, with the other rows of the week as `others`) and each candidate's current day. It returns `Move`s only where the day differs. A candidate `place` leaves out keeps its day (spec 5). `replan_week` reads, calls it and writes with `MoveGeneratedTask`. It doesn't go through `place_new_work`, because `PlaceGeneratedTask` only writes rows in the bank.
+- **The first day:** the current week from `max(today or tomorrow, Monday)`. Next week from its Monday. Anything else is a `NotAllowed` (409). This uses `open_weeks`, as `plan_next_week` does.
+- **The routes live in `app/turnover/routes.py`** beside `planNextWeek` and `wrapUpWeek`: the same week path, `Today` and lock. Audit actions `re-plan week` and `undo re-plan`. Both take `lock_user`.
+- **Undo checks each move** in SQL (`UndoGeneratedMove`): the row must still be on `to`, have no outcome and not be placed by hand. In rules, it also checks that `from` is null or a day from today on within the week. A move that fails either check is skipped, never an error.
+- **Front end:** the real calls go in `api/realPlan.ts` beside `planNextWeek`. The mock's re-plan spreads candidates one per owner per day over the days left, enough for the click-through. `useWeek` holds the moves with the toast, as `useGoal` holds `undoPause`.
 
 ## Tasks
 
-### API (`api/`, branch `recurring-days`)
+### API (`api/`, branch `replan`)
 
-1. **Migration and generated code.** `weekdays smallint[]` filled from `weekday`, `weekday` dropped, the schedule check rewritten (weekly: `cardinality(weekdays) between 1 and 7`, each 1 to 7, `day_of_month` null), `day_of_month` 1 to 31; down as the spec says. Queries take `weekdays`; `sqlc generate`; check the row type is `List[int]` (risk: fallback bitmask). Table test in `tests/test_recurring_items_table.py`: an empty or out-of-range array and day 32 are refused; a migrated row reads back. Callers compile against `weekdays[0]` for now so the suite stays green.
-2. **The contract.** `WeeklySchedule.weekdays` (1–7, unique, sorted in week order on the way in), `MonthlySchedule.day_of_month` 1–31, `schedule_from_row`, `StoredSchedule`, descriptions; `openapi.json`. Tests in `tests/test_recurring_items.py`: create and edit with two weekdays and with the 31st; empty, repeated, unknown weekday, day 0 and 32 are 422; out-of-order comes back sorted. `tests/test_repeats.py` and every test body sending `weekday` move to `weekdays` (about 40 lines in 9 files).
-3. **Due days (pure).** `due.fixed_days` and `item_slots` make one slot per due day on or after `starts_on`; monthly falls back to the month's last day; `expected_item_tasks` follows. Tests in `tests/test_due.py` as the spec lists.
-4. **Opening, placing, later weeks.** `planner.Group` carries a day per task (`fixed_days` by slot number); `turn_of` unchanged; `tasks/dated.py` lists one occurrence per due day; Coming up follows through it. Tests: `tests/test_planner_rule.py` (two fixed days in one group), `tests/test_planner.py` / `tests/test_any_week.py` / `tests/test_coming_up.py` (Mon+Thu opened on Monday and on Wednesday, the past day on today; the 31st on Nov 30; rollover of a missed Monday with Thursday done; no duplicates on a second open).
-5. **Edit matches by day.** `rework` takes the slots' days; an own task already on a day still in the schedule keeps that day's slot; an open task on a dropped day moves to a free new day from today on, or is removed (bank first, then latest day); done tasks keep theirs. Tests in `tests/test_rework.py` (pure) and the recurring-edit client tests: Mon+Thu → Thu with Monday done and open; Mon → Mon+Thu midweek; weekly → monthly 31 → flexible.
+1. **Queries and generated code.**
+   - `ListReplanCandidates(user_id, week, first_day)`: rows with no outcome, not placed by hand, whose task is generated, not fixed-day and has `carried_over = 0`, and that are in the bank or on a day from `first_day` on.
+   - `MoveGeneratedTask`.
+   - `UndoGeneratedMove(task_id, week, from, to)`.
+   - `sqlc generate`.
+   - Test through the connection fixture that each query skips what it should (a hand placement, a done row, a fixed-day row, a carried-over row, a row before the first day).
+2. **`planner.replan` (pure).** Tests in `tests/test_planner_rule.py`:
+   - a crowded Friday session moves to the lightest free day;
+   - Monday's undone session and today's (from tomorrow) count as taken (`beside`);
+   - a whole week with nothing earlier is spread as at opening;
+   - a bank session is placed (`from: None`);
+   - one with no free day keeps its day;
+   - a second run over the result gives no moves.
+3. **`replan_week` and `replanWeek`.** `ReplanRequest`, `Move`, `Replanned` in `app/tasks/models.py`. The rule in `app/turnover/rules.py`; the route; `openapi.json`. Client tests in `tests/test_replan.py`, clock pinned to Wednesday 18 Nov:
+   - from tomorrow and with today;
+   - what stays: a hand move, fixed-day, done, added by hand, carried over, set aside;
+   - next week open since Tuesday, with this week unchanged;
+   - 409 for next week before it opens, the week after and a past week;
+   - after a Thursday wrap-up, nothing goes on the leftover days;
+   - Sunday without today: no moves;
+   - another user's week; the audit action.
 
-Checkpoint 1: ruff check, ruff format --check, mypy, pytest by a Sonnet agent; dbmate up and down on the dev database (with a two-day item and one on the 31st).
+   Plus a line each in `test_repeats.py` and `test_user_lock.py`.
+4. **`undo_replan` and `undoReplan`.** `UndoReplanRequest`; the rule; the route; `openapi.json`. Tests:
+   - everything goes back;
+   - a row moved by hand since stays, and so does one ticked since;
+   - a `from` before today is skipped;
+   - a second send changes nothing;
+   - a move naming another user's task changes nothing;
+   - the audit action.
 
-### Front end (`web-frontend/`, branch `recurring-days`)
+   Plus `test_repeats.py` and `test_user_lock.py`.
 
-6. **Types, mock and readback.** `npm run api:types`; `mockData.ts`, `mockWeek.fixedDayIn` → the days of a week (one task per day, last-day fallback); `domain/recurring.ts` `repeatText` as above, and reads a kept response's old `weekday` as `[weekday]` (decision 4). Tests: `recurring.test.ts`, `mockWeek.test.ts`, `client.test.ts`.
-7. **The form and edit sheet.** `domain/add.ts`: the draft keeps `fixedKind`, `weekdays` and `dayOfMonth` in place of one option string; `recurringInput`, `recurringDraftOf`, `recurringEditInput`. `RecurringForm.tsx` as proposed above, every control labelled (#122 guard). Tests: `add.test.ts`, `RecurringForm` / `AddSheet` / `RecurringEditSheet` tests (pick Mon and Thu, save sends both; the last day can't be turned off; the 31st; editing a two-day item shows both on).
+Checkpoint 1: ruff check, ruff format --check, mypy and pytest, run by a Sonnet agent. Then review the contract before the front end starts.
 
-### Docs (parent repo, branch `recurring-days-docs`)
+### Front end (`web-frontend/`, branch `replan`)
 
-8. `data-model.md` (`recurring_items`), flow 3 in `flows.md` (adding one, the readback), `screens/README.md` (the Recurring form, Edit recurring item), `checks/04-recurring.md` (a two-day item and one on the 31st: created, placed, edited, rolled over), the brief's Built line. API: this spec's map row says Built.
+5. **Types and client.** `npm run api:types`; `Move` and `Replanned` in `api/types.ts`; `replanWeek` and `undoReplan` in `api/realPlan.ts` and the mock (`client.ts`, `mockData.ts`). Tests: `realPlan.test.ts` (path, body, answer), `client.test.ts` (the mock moves, its undo puts them back, a second re-plan finds nothing).
+6. **`domain/replan.ts`.** `replannable(week, today)`, `canChooseToday(week, today)` (false on Sunday), and `replannedLine(count)`. Tests: each kind of task in and out, including Sunday, and the lines for 0, 1 and 2.
+7. **`useWeek`.** `replanLink` ("rest of this week" or "next week", or nothing: hidden by `replannable`, and on the start line); `replan(includeToday)`, which keeps the answer (`stored.keep`) and shows the toast; `undo`, held with the toast; the offline, failure, failed-undo and 409 paths, as `planNext` handles them. Tests in `useWeek` and `Week.test.tsx` with the mock.
+8. **`ReplanSheet` and Week.** The sheet as `e1` and `e2`: the From tomorrow / Include today choice only when `canChooseToday`; Cancel sends nothing; every control is labelled (the #122 guard). Week puts the link under the days, above Wrap up, and wires the toast's tap to `undo`. Tests: the sheet, and the link on Week (shown and hidden; never on Today).
 
-Checkpoint 2: both repos' checks (pytest etc.; `npm test`, lint, tsc, build) by a Sonnet agent; a live check on the real API as a verification user at iPhone width: add "Verification: Stretch" on two weekdays and "Verification: Rent" on the 31st, see them on Week this week and in a later week, edit to one day, delete both.
+### Docs (parent repo, branch `replan-docs`)
 
-Then review, and the PRs: "Closes #75" (API), "Closes #121" (front end), docs referencing both. Merged together.
+9. **Docs.**
+   - ADR-013: the amendment (re-plan on request moves rows already on a day; a "Revisited 2026-12-09" section).
+   - `flows.md` "The week"; `product-rules.md` rule 2 if it needs it; `docs/screens/README.md` (Week, Next week).
+   - `docs/checks/07-later-weeks.md`: LATER checks for this week from tomorrow, with today, next week, nothing to move, undo, and the hidden link.
+   - The brief's Built line. The API map row and front-end index say Built.
+
+Checkpoint 2: both repos' checks (pytest and the rest; `npm test`, lint, tsc, build), run by a Sonnet agent. Then a live run of the new checks on the real API, as a verification user at iPhone width: crowd a day, re-plan, see the moves, undo, re-plan next week.
+
+Then review, and the PRs: "Closes #77" (API), "Closes #123" (front end), and docs referencing both. The API merges first.
 
 ## Risks
 
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| sqlc-gen-python types `smallint[]` badly | Med | Task 1 checks it first; fall back to a bitmask `smallint` |
-| Rekeying on an edit collides with a done task's slot | Med | `rework` already rekeys around taken slots; task 5 tests done and open |
-| API merged without the front end: forms send `weekday` (422), rows read "Every undefined" | High | Both PRs merge together; the front end's real-API test (`realPlan.test.ts`) uses the new shape |
-| A kept `listRecurringItems` response in the old shape | Low | Task 6 reads it as one day |
+| `groups_of`' `earlier_days` counts a candidate's own lifted row as taken | High: nothing would move | `replan` builds `others` without the candidates; task 2 tests a crowded day moving |
+| The phone's `replannable` and the API's candidates drift, so the link shows with nothing to move | Low: the toast then says "Nothing needed to move." | One mirrored rule with tests on both sides naming the same cases |
+| A queued move hasn't reached the API when re-plan runs | Med | `request.ts` waits for the queue (`afterQueue`), as `planNextWeek` does |
+| Undo after a check-off or a hand move clobbers it | Med | The SQL guard (still on `to`, no outcome, not by hand), with task 4 tests |
 
-## Open question
+## Open questions
 
-- The form above (Every week · Every month, seven day toggles, a 1st–31st select): OK, or do you want another layout?
+None. The specs' decisions are settled.

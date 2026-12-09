@@ -13,7 +13,7 @@ from tests.test_goals import ZONE
 from tests.test_item_tasks import item_tasks
 from tests.test_recurring_items import create, item
 from tests.test_task_moves import place
-from tests.test_tasks import add_task
+from tests.test_tasks import add_task, one_off
 
 WEEK = date(2026, 11, 16)
 NEXT_WEEK = date(2026, 11, 23)
@@ -114,3 +114,18 @@ def test_a_fixed_day_task_that_carried_over_carries_none(
 
     carried = [task for task in item_tasks(schedule_client, NEXT_WEEK) if task["carriedOver"]]
     assert [task["fixedSchedule"] for task in carried] == [None]
+
+
+def test_steps_upcoming_and_coming_up_tasks_carry_none(schedule_client: TestClient) -> None:
+    goal = one_off(schedule_client)
+    add_task(schedule_client, goalId=goal["id"], title="Pack the kitchen")
+    add_task(schedule_client, title="Renew the passport", dueDate="2026-12-10")
+
+    steps = schedule_client.get(f"/api/goals/{goal['id']}").json()["steps"]
+    upcoming = schedule_client.get("/api/tasks/upcoming").json()["tasks"]
+    coming_up = [
+        task
+        for week in schedule_client.get("/api/coming-up").json()["weeks"]
+        for task in week["tasks"]
+    ]
+    assert [task["fixedSchedule"] for task in steps + upcoming + coming_up] == [None] * 3

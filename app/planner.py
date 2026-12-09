@@ -43,8 +43,13 @@ def place(
     """Where each group's tasks go, in the given order: each group sees the days as the
     earlier ones left them. `load` is how many tasks each day already holds. The cap is not
     consulted. A group puts at most one task on a day (a fixed-day item aside); what doesn't
-    fit in the days left from `first_day` stays in the bank."""
-    counts = {week + timedelta(days=n): load.get(week + timedelta(days=n), 0) for n in range(7)}
+    fit in the days left from `first_day` stays in the bank. Only re-planning passes a
+    `first_day` before Monday, for the days a wrap-up left; nothing else is placed there."""
+    start = min(first_day, week)
+    span = (week + timedelta(days=7) - start).days
+    counts = {
+        start + timedelta(days=n): load.get(start + timedelta(days=n), 0) for n in range(span)
+    }
     placed: list[Placement] = []
     for group in groups:
         start = max(first_day, group.starts_on or first_day)
@@ -169,7 +174,8 @@ def place_new_work(
     connection: Connection, user_id: UUID, task_ids: list[UUID], first_day: date
 ) -> None:
     """Places the recurring tasks a week's opening, or a change, has just made, from
-    `first_day` on. Anything else it's handed (a task added by hand) stays in the bank."""
+    `first_day` on, never before the week's Monday: the days a wrap-up left get no new
+    recurring work. Anything else it's handed (a task added by hand) stays in the bank."""
     if not task_ids:
         return
     queries = planner.Querier(connection)
@@ -183,7 +189,8 @@ def place_new_work(
             if row.task_id not in new_ids
         ]
         load = Counter(row.planned_day for row in others if row.planned_day is not None)
-        for placement in place(week, first_day, load, groups_of(new, others, week)):
+        start = max(first_day, week)
+        for placement in place(week, start, load, groups_of(new, others, week)):
             queries.place_generated_task(
                 planner.PlaceGeneratedTaskParams(
                     day=placement.day,

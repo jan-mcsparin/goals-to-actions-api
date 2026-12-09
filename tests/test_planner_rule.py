@@ -147,7 +147,8 @@ def test_properties_hold_for_many_weeks() -> None:
         assert {p.task_id for p in placed} <= given
         assert len({p.task_id for p in placed}) == len(placed)
         for p in placed:
-            assert MON <= p.day <= SUN
+            # Before Monday only when asked: re-planning the days a wrap-up left.
+            assert min(MON, first_day) <= p.day <= SUN
             assert p.day >= first_day
         for group in groups:
             for p in placed:

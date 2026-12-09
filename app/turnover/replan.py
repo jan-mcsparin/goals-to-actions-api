@@ -11,7 +11,7 @@ from app.db import planner
 from app.errors import NotAllowed
 from app.planner import Shift, groups_of, replan
 from app.users import lock_user
-from app.weeks import OpenWeeks, open_weeks
+from app.weeks import OpenWeeks, leftover_from, open_weeks
 
 
 def replan_week(
@@ -22,7 +22,7 @@ def replan_week(
     the first day changes."""
     owner = lock_user(connection, user_id)
     weeks = open_weeks(today, owner.planned_through_week, owner.closed_through_week)
-    first = first_day(weeks, week, today, include_today=include_today)
+    first = first_day(weeks, week, today, owner.wrapped_up_on, include_today=include_today)
     queries = planner.Querier(connection)
     candidates = list(queries.list_replan_candidates(user_id=user_id, week=week, first_day=first))
     if not candidates:
@@ -46,11 +46,20 @@ def replan_week(
     return moves
 
 
-def first_day(weeks: OpenWeeks, week: date, today: date, *, include_today: bool) -> date:
-    """The current week from tomorrow, or today if asked, and never before its Monday; next
-    week, once open, from its Monday. Any other week is refused."""
+def first_day(
+    weeks: OpenWeeks,
+    week: date,
+    today: date,
+    wrapped_up_on: date | None,
+    *,
+    include_today: bool,
+) -> date:
+    """The current week from tomorrow, or today if asked, and never before its first day:
+    Monday, or the first day a wrap-up left; next week, once open, from its Monday. Any
+    other week is refused."""
     if week == weeks.current:
-        return max(week, today if include_today else today + timedelta(days=1))
+        start = leftover_from(week, wrapped_up_on) or week
+        return max(start, today if include_today else today + timedelta(days=1))
     if week == weeks.next and weeks.next_open:
         return week
     raise NotAllowed("Only this week, or next week once it's planned, can be re-planned.")

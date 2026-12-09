@@ -296,11 +296,75 @@ def test_on_sunday_from_tomorrow_moves_nothing(
     assert replan_week(planner_client)["moves"] == []
 
 
-def test_the_first_day_never_reaches_back_before_the_weeks_monday() -> None:
+def test_the_first_day_reaches_back_over_the_days_a_wrap_up_left() -> None:
     # Wrapped up on Thursday 19 Nov: the current week is the 23rd's, and today is a leftover day.
     weeks = OpenWeeks(current=NEXT_WEEK, next_open=False)
 
-    assert first_day(weeks, NEXT_WEEK, nov(19), include_today=True) == NEXT_WEEK
+    def first(today: date, *, include_today: bool) -> date:
+        return first_day(weeks, NEXT_WEEK, today, nov(19), include_today=include_today)
+
+    assert first(nov(19), include_today=True) == nov(19)
+    assert first(nov(19), include_today=False) == nov(20)
+    assert first_day(weeks, NEXT_WEEK, nov(19), None, include_today=True) == NEXT_WEEK
+
+
+def wrap_up_thursday(planner_client: TestClient, fixed_clock: FixedClock) -> None:
+    """Thursday 19 Nov: next week planned, then this week wrapped up. Its Thursday to Sunday
+    now belong to the week of the 23rd, with nothing placed on them."""
+    fixed_clock.instant = at(nov(19), 12)
+    for path in (f"{NEXT_WEEK.isoformat()}/open", f"{WEEK.isoformat()}/wrap-up"):
+        response = planner_client.post(f"/api/weeks/{path}")
+        assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize(("include_today", "first"), [(False, nov(20)), (True, nov(19))])
+def test_after_a_thursday_wrap_up_re_planning_reaches_the_leftover_days(
+    opened: Connection,
+    planner_client: TestClient,
+    fixed_clock: FixedClock,
+    include_today: bool,
+    first: date,
+) -> None:
+    wrap_up_thursday(planner_client, fixed_clock)
+    before = days(opened, NEXT_WEEK)["Lifting session"]
+    assert all(day is not None and day >= NEXT_WEEK for day in before)
+
+    body = replan_week(planner_client, NEXT_WEEK, include_today=include_today)
+
+    placed = days(opened, NEXT_WEEK)
+    sessions = placed["Lifting session"]
+    assert len(sessions) == len(set(sessions)) == 3
+    moved_to = [move["toDay"] for move in body["moves"]]
+    assert min(moved_to) < NEXT_WEEK.isoformat()
+    assert min(moved_to) >= first.isoformat()
+    assert all(day is not None and day >= first for day in placed["Stretch"])
+    assert len(set(placed["Stretch"])) == len(placed["Stretch"])
+    assert body["week"]["days"][0]["day"] == "2026-11-19"
+
+
+def test_after_a_wrap_up_the_weeks_counts_read_the_same_once_re_planned(
+    opened: Connection, planner_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    wrap_up_thursday(planner_client, fixed_clock)
+    before = planner_client.get(f"/api/weeks/{NEXT_WEEK.isoformat()}").json()
+
+    after = replan_week(planner_client, NEXT_WEEK)["week"]
+
+    assert after["goals"] == before["goals"]
+    assert after["counts"] == before["counts"]
+
+
+def test_after_a_wrap_up_undo_puts_back_what_re_planning_moved(
+    opened: Connection, planner_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    wrap_up_thursday(planner_client, fixed_clock)
+    before = days(opened, NEXT_WEEK)
+    body = replan_week(planner_client, NEXT_WEEK)
+    assert body["moves"] != []
+
+    undo(planner_client, body["moves"], NEXT_WEEK)
+
+    assert days(opened, NEXT_WEEK) == before
 
 
 def test_re_planning_is_audited(opened: Connection, planner_client: TestClient) -> None:

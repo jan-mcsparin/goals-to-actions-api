@@ -2280,6 +2280,21 @@
             "title": "Fixedday",
             "type": "boolean"
           },
+          "fixedSchedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeeklySchedule"
+              },
+              {
+                "$ref": "#/components/schemas/MonthlySchedule"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its item's days, set exactly when `fixedDay` is: the task sheet names them (\"it stays on Mondays and Thursdays\", \"it stays on the 1st\").",
+            "title": "Fixedschedule"
+          },
           "goalId": {
             "anyOf": [
               {

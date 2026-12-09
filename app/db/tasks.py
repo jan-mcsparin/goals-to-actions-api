@@ -93,6 +93,7 @@ select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
   aspirations.position as aspiration_position,
   items.schedule_kind as item_kind, items.period as item_period,
+  items.weekdays as item_weekdays, items.day_of_month as item_day_of_month,
   (select count(*) from task_weeks rolled
     where rolled.task_id = tasks.id and rolled.outcome = 'rolled_over'
       and rolled.deleted_at is null
@@ -149,6 +150,8 @@ class GetTaskViewRow(pydantic.BaseModel):
     aspiration_position: Optional[int]
     item_kind: Optional[str]
     item_period: Optional[str]
+    item_weekdays: Optional[List[int]]
+    item_day_of_month: Optional[int]
     rolled_since_answer: int
     carried_over: int
 
@@ -174,6 +177,7 @@ select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
   aspirations.position as aspiration_position,
   null\\:\\:text as item_kind, null\\:\\:text as item_period,
+  null\\:\\:smallint[] as item_weekdays, null\\:\\:smallint as item_day_of_month,
   (select count(*) from task_weeks rolled
     where rolled.task_id = tasks.id and rolled.outcome = 'rolled_over'
       and rolled.deleted_at is null
@@ -230,6 +234,8 @@ class ListDatedTasksRow(pydantic.BaseModel):
     aspiration_position: Optional[int]
     item_kind: Optional[str]
     item_period: Optional[str]
+    item_weekdays: Optional[List[int]]
+    item_day_of_month: Optional[int]
     rolled_since_answer: int
     carried_over: int
     day: datetime.date
@@ -281,6 +287,7 @@ select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
   aspirations.position as aspiration_position,
   items.schedule_kind as item_kind, items.period as item_period,
+  items.weekdays as item_weekdays, items.day_of_month as item_day_of_month,
   (select count(*) from task_weeks rolled
     where rolled.task_id = tasks.id and rolled.outcome = 'rolled_over'
       and rolled.deleted_at is null
@@ -339,6 +346,8 @@ class ListStepsRow(pydantic.BaseModel):
     aspiration_position: Optional[int]
     item_kind: Optional[str]
     item_period: Optional[str]
+    item_weekdays: Optional[List[int]]
+    item_day_of_month: Optional[int]
     rolled_since_answer: int
     carried_over: int
 
@@ -349,7 +358,8 @@ select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.
   goals.label as goal_label,
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
   aspirations.position as aspiration_position,
-  null\\:\\:text as item_kind, null\\:\\:text as item_period, 0\\:\\:integer as rolled_since_answer,
+  null\\:\\:text as item_kind, null\\:\\:text as item_period,
+  null\\:\\:smallint[] as item_weekdays, null\\:\\:smallint as item_day_of_month, 0\\:\\:integer as rolled_since_answer,
   0\\:\\:integer as carried_over
 from tasks
 left join goals on goals.id = tasks.goal_id and goals.deleted_at is null
@@ -395,6 +405,8 @@ class ListUpcomingRow(pydantic.BaseModel):
     aspiration_position: Optional[int]
     item_kind: Optional[str]
     item_period: Optional[str]
+    item_weekdays: Optional[List[int]]
+    item_day_of_month: Optional[int]
     rolled_since_answer: int
     carried_over: int
 
@@ -406,6 +418,7 @@ select tasks.id, tasks.user_id, tasks.title, tasks.origin, tasks.goal_id, tasks.
   aspirations.id as aspiration_id, aspirations.name as aspiration_name,
   aspirations.position as aspiration_position,
   items.schedule_kind as item_kind, items.period as item_period,
+  items.weekdays as item_weekdays, items.day_of_month as item_day_of_month,
   (select count(*) from task_weeks rolled
     where rolled.task_id = tasks.id and rolled.outcome = 'rolled_over'
       and rolled.deleted_at is null
@@ -458,6 +471,8 @@ class ListWeekTasksRow(pydantic.BaseModel):
     aspiration_position: Optional[int]
     item_kind: Optional[str]
     item_period: Optional[str]
+    item_weekdays: Optional[List[int]]
+    item_day_of_month: Optional[int]
     rolled_since_answer: int
     carried_over: int
 
@@ -730,8 +745,10 @@ class Querier:
             aspiration_position=row[27],
             item_kind=row[28],
             item_period=row[29],
-            rolled_since_answer=row[30],
-            carried_over=row[31],
+            item_weekdays=row[30],
+            item_day_of_month=row[31],
+            rolled_since_answer=row[32],
+            carried_over=row[33],
         )
 
     def goal_week_done(self, *, user_id: uuid.UUID, week: datetime.date, goal_id: Optional[uuid.UUID]) -> Optional[GoalWeekDoneRow]:
@@ -777,9 +794,11 @@ class Querier:
                 aspiration_position=row[27],
                 item_kind=row[28],
                 item_period=row[29],
-                rolled_since_answer=row[30],
-                carried_over=row[31],
-                day=row[32],
+                item_weekdays=row[30],
+                item_day_of_month=row[31],
+                rolled_since_answer=row[32],
+                carried_over=row[33],
+                day=row[34],
             )
 
     def list_item_slots(self, *, recurring_item_id: Optional[uuid.UUID], user_id: uuid.UUID) -> Iterator[ListItemSlotsRow]:
@@ -832,8 +851,10 @@ class Querier:
                 aspiration_position=row[27],
                 item_kind=row[28],
                 item_period=row[29],
-                rolled_since_answer=row[30],
-                carried_over=row[31],
+                item_weekdays=row[30],
+                item_day_of_month=row[31],
+                rolled_since_answer=row[32],
+                carried_over=row[33],
             )
 
     def list_upcoming(self, *, user_id: uuid.UUID) -> Iterator[ListUpcomingRow]:
@@ -870,8 +891,10 @@ class Querier:
                 aspiration_position=row[27],
                 item_kind=row[28],
                 item_period=row[29],
-                rolled_since_answer=row[30],
-                carried_over=row[31],
+                item_weekdays=row[30],
+                item_day_of_month=row[31],
+                rolled_since_answer=row[32],
+                carried_over=row[33],
             )
 
     def list_week_tasks(self, *, user_id: uuid.UUID, week: datetime.date) -> Iterator[ListWeekTasksRow]:
@@ -908,8 +931,10 @@ class Querier:
                 aspiration_position=row[27],
                 item_kind=row[28],
                 item_period=row[29],
-                rolled_since_answer=row[30],
-                carried_over=row[31],
+                item_weekdays=row[30],
+                item_day_of_month=row[31],
+                rolled_since_answer=row[32],
+                carried_over=row[33],
             )
 
     def put_step_last(self, *, goal_id: Optional[uuid.UUID], user_id: uuid.UUID, id: uuid.UUID) -> None:

@@ -47,3 +47,8 @@ Through the client against Postgres, on the week read and one write that returns
 
 - Every `Task` returned has `fixedSchedule`, set exactly when `fixedDay` is true.
 - The four checks pass, and `openapi.json` is regenerated and committed.
+
+## As built
+
+- **Which queries:** `ListUpcoming` and `ListDatedTasks` list only tasks added by hand and never join the item, so they add the two columns as typed nulls, with `ListSteps`. `GetTaskView`, `ListWeekTasks` and `ListSteps` read them from the item.
+- Tests are in `tests/test_fixed_schedule.py`. The late-placed case is a Monday item whose week opens on the Wednesday after: its task goes on today and still carries Monday.

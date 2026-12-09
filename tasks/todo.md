@@ -3,7 +3,7 @@
 Each task: failing test first, then the change; one commit. API: ruff, ruff format, mypy, pytest. Front end: `nvm use`, then `npm test`, `npm run lint`, `tsc`, `npm run build`. Plan: [`plan.md`](plan.md).
 
 ## Phase 1: API (`fixed-schedule`)
-- [ ] Task 1: The task carries its item's schedule (`Task.fixedSchedule`, queries, tests, `openapi.json`)
+- [x] Task 1: The task carries its item's schedule (`Task.fixedSchedule`, queries, tests, `openapi.json`)
 - [ ] Checkpoint: four checks pass; PR opened
 
 ## Phase 2: Front end (`fixed-day-note`)

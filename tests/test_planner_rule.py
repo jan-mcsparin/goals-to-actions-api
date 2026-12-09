@@ -223,3 +223,11 @@ def test_a_group_left_as_it_is_still_counts_on_its_days() -> None:
     moves = replan(MON, SAT, {SUN: 1}, [stuck, other], {a: SUN, b: SAT, c: SUN})
 
     assert moves == [Move(c, SUN, SAT)]
+
+
+def test_replan_keeps_tasks_already_on_a_chosen_day_and_moves_only_the_rest() -> None:
+    a, b, c = ids(3)
+    # From Thursday, three sessions go Thu, Fri, Sat; Fri and Sat already hold one each.
+    moves = replan(MON, THU, {SUN: 1}, [Group((a, b, c))], {a: FRI, b: SAT, c: SUN})
+
+    assert moves == [Move(c, SUN, THU)]

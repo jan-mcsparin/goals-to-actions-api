@@ -82,10 +82,28 @@ def replan(
     for group in stuck:
         counts.update(day for task_id in group.task_ids if (day := current[task_id]) is not None)
     free = [group for group in ordered if group not in stuck]
+    chosen = {
+        placement.task_id: placement.day for placement in place(week, first_day, counts, free)
+    }
+    return [move for group in free for move in fewest_moves(group, chosen, current)]
+
+
+def fewest_moves(
+    group: Group, chosen: Mapping[UUID, date], current: Mapping[UUID, date | None]
+) -> list[Move]:
+    """The group's chosen days, filled so that a task already on one stays: the rest take
+    the days left over, in order."""
+    placed = [task_id for task_id in group.task_ids if task_id in chosen]
+    days_left = sorted(chosen[task_id] for task_id in placed)
+    staying = []
+    for task_id in placed:
+        day = current[task_id]
+        if day is not None and day in days_left:
+            days_left.remove(day)
+            staying.append(task_id)
+    moving = [task_id for task_id in placed if task_id not in staying]
     return [
-        Move(placement.task_id, current[placement.task_id], placement.day)
-        for placement in place(week, first_day, counts, free)
-        if current[placement.task_id] != placement.day
+        Move(task_id, current[task_id], day) for task_id, day in zip(moving, days_left, strict=True)
     ]
 
 

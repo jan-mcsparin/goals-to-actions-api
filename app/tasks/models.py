@@ -15,7 +15,7 @@ from app.db.tasks import (
 )
 from app.goals.models import Label, WeeklyTarget, WeekProgress
 from app.quitting.models import WeekQuitGoal
-from app.recurring_items.models import WEEKDAYS, MonthlySchedule, WeeklySchedule
+from app.recurring_items.models import MonthlySchedule, WeeklySchedule, weekly_from_numbers
 from app.schemas import ApiModel
 from app.turnover.endings import ending_of
 from app.weeks import WeekStatus
@@ -189,9 +189,7 @@ def fixed_schedule_of(row: TaskRow) -> WeeklySchedule | MonthlySchedule | None:
         return None
     if row.item_kind == "weekly":
         assert row.item_weekdays
-        return WeeklySchedule(
-            kind="weekly", weekdays=[WEEKDAYS[weekday - 1] for weekday in row.item_weekdays]
-        )
+        return weekly_from_numbers(row.item_weekdays)
     assert row.item_day_of_month is not None
     return MonthlySchedule(kind="monthly", day_of_month=row.item_day_of_month)
 

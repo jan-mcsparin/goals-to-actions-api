@@ -50,6 +50,50 @@ class ListPlacementContextRow(pydantic.BaseModel):
     aspiration_position: Optional[int]
 
 
+LIST_REPLAN_CANDIDATES = """-- name: list_replan_candidates \\:many
+select tasks.id as task_id, tasks.goal_id, tasks.recurring_item_id, task_weeks.week, tasks.number,
+  items.schedule_kind as item_kind, items.weekdays, items.day_of_month,
+  items.aspiration_id as item_aspiration_id,
+  coalesce(goals.start_date, items.starts_on)\\:\\:date as starts_on,
+  coalesce(goals.created_at, items.created_at)\\:\\:timestamptz as made_at,
+  aspirations.position as aspiration_position,
+  task_weeks.planned_day
+from tasks
+join task_weeks on task_weeks.task_id = tasks.id and task_weeks.deleted_at is null
+  and task_weeks.outcome is null and not task_weeks.placed_by_hand
+left join goals on goals.id = tasks.goal_id and goals.deleted_at is null
+left join recurring_items items on items.id = tasks.recurring_item_id
+  and items.deleted_at is null
+left join aspirations on aspirations.id = coalesce(goals.aspiration_id, items.aspiration_id)
+  and aspirations.status = 'active' and aspirations.deleted_at is null
+where tasks.user_id = :p1 and task_weeks.week = :p2\\:\\:date
+  and tasks.origin in ('weekly_target', 'recurring_item') and tasks.deleted_at is null
+  and (goals.id is not null or items.id is not null)
+  and (items.schedule_kind is null or items.schedule_kind not in ('weekly', 'monthly'))
+  and not exists (select 1 from task_weeks carried
+    where carried.task_id = tasks.id and carried.outcome = 'rolled_over'
+      and carried.week < task_weeks.week and carried.deleted_at is null)
+  and (task_weeks.planned_day is null or task_weeks.planned_day >= :p3\\:\\:date)
+order by tasks.number, tasks.id
+"""
+
+
+class ListReplanCandidatesRow(pydantic.BaseModel):
+    task_id: uuid.UUID
+    goal_id: Optional[uuid.UUID]
+    recurring_item_id: Optional[uuid.UUID]
+    week: datetime.date
+    number: Optional[int]
+    item_kind: Optional[str]
+    weekdays: Optional[List[int]]
+    day_of_month: Optional[int]
+    item_aspiration_id: Optional[uuid.UUID]
+    starts_on: datetime.date
+    made_at: datetime.datetime
+    aspiration_position: Optional[int]
+    planned_day: Optional[datetime.date]
+
+
 LIST_WEEK_PLACES = """-- name: list_week_places \\:many
 select task_weeks.task_id, tasks.goal_id, tasks.recurring_item_id, tasks.origin,
   task_weeks.planned_day
@@ -66,6 +110,14 @@ class ListWeekPlacesRow(pydantic.BaseModel):
     recurring_item_id: Optional[uuid.UUID]
     origin: str
     planned_day: Optional[datetime.date]
+
+
+MOVE_GENERATED_TASK = """-- name: move_generated_task \\:execrows
+update task_weeks set planned_day = :p1\\:\\:date
+where task_id = :p2 and user_id = :p3
+  and week = :p4\\:\\:date and deleted_at is null
+  and not placed_by_hand and outcome is null
+"""
 
 
 MOVE_ITEM_TASK = """-- name: move_item_task \\:execrows
@@ -93,6 +145,31 @@ class PlaceGeneratedTaskParams(pydantic.BaseModel):
     first_day: datetime.date
 
 
+UNDO_GENERATED_MOVES = """-- name: undo_generated_moves \\:execrows
+update task_weeks
+set planned_day = case
+  when (:p1\\:\\:boolean[])[array_position(:p2\\:\\:uuid[], task_weeks.task_id)]
+  then null
+  else (:p3\\:\\:date[])[array_position(:p2\\:\\:uuid[], task_weeks.task_id)]
+end
+where task_weeks.task_id = any(:p2\\:\\:uuid[])
+  and task_weeks.user_id = :p4
+  and task_weeks.week = :p5\\:\\:date and task_weeks.deleted_at is null
+  and task_weeks.planned_day
+    = (:p6\\:\\:date[])[array_position(:p2\\:\\:uuid[], task_weeks.task_id)]
+  and not task_weeks.placed_by_hand and task_weeks.outcome is null
+"""
+
+
+class UndoGeneratedMovesParams(pydantic.BaseModel):
+    to_bank: List[bool]
+    task_ids: List[uuid.UUID]
+    from_days: List[datetime.date]
+    user_id: uuid.UUID
+    week: datetime.date
+    to_days: List[datetime.date]
+
+
 class Querier:
     def __init__(self, conn: sqlalchemy.engine.Connection):
         self._conn = conn
@@ -115,6 +192,25 @@ class Querier:
                 aspiration_position=row[11],
             )
 
+    def list_replan_candidates(self, *, user_id: uuid.UUID, week: datetime.date, first_day: datetime.date) -> Iterator[ListReplanCandidatesRow]:
+        result = self._conn.execute(sqlalchemy.text(LIST_REPLAN_CANDIDATES), {"p1": user_id, "p2": week, "p3": first_day})
+        for row in result:
+            yield ListReplanCandidatesRow(
+                task_id=row[0],
+                goal_id=row[1],
+                recurring_item_id=row[2],
+                week=row[3],
+                number=row[4],
+                item_kind=row[5],
+                weekdays=row[6],
+                day_of_month=row[7],
+                item_aspiration_id=row[8],
+                starts_on=row[9],
+                made_at=row[10],
+                aspiration_position=row[11],
+                planned_day=row[12],
+            )
+
     def list_week_places(self, *, user_id: uuid.UUID, week: datetime.date) -> Iterator[ListWeekPlacesRow]:
         result = self._conn.execute(sqlalchemy.text(LIST_WEEK_PLACES), {"p1": user_id, "p2": week})
         for row in result:
@@ -125,6 +221,15 @@ class Querier:
                 origin=row[3],
                 planned_day=row[4],
             )
+
+    def move_generated_task(self, *, day: datetime.date, task_id: uuid.UUID, user_id: uuid.UUID, week: datetime.date) -> int:
+        result = self._conn.execute(sqlalchemy.text(MOVE_GENERATED_TASK), {
+            "p1": day,
+            "p2": task_id,
+            "p3": user_id,
+            "p4": week,
+        })
+        return result.rowcount
 
     def move_item_task(self, *, day: datetime.date, task_id: uuid.UUID, user_id: uuid.UUID, week: datetime.date) -> int:
         result = self._conn.execute(sqlalchemy.text(MOVE_ITEM_TASK), {
@@ -142,5 +247,16 @@ class Querier:
             "p3": arg.user_id,
             "p4": arg.week,
             "p5": arg.first_day,
+        })
+        return result.rowcount
+
+    def undo_generated_moves(self, arg: UndoGeneratedMovesParams) -> int:
+        result = self._conn.execute(sqlalchemy.text(UNDO_GENERATED_MOVES), {
+            "p1": arg.to_bank,
+            "p2": arg.task_ids,
+            "p3": arg.from_days,
+            "p4": arg.user_id,
+            "p5": arg.week,
+            "p6": arg.to_days,
         })
         return result.rowcount

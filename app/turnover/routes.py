@@ -1,11 +1,12 @@
 from fastapi import APIRouter
 
 from app.dependencies import CurrentDatabase, CurrentUserId
+from app.planner import Shift
 from app.schemas import NOT_ALLOWED
-from app.tasks.models import Week
+from app.tasks.models import Move, Replanned, ReplanRequest, UndoReplanRequest, Week
 from app.tasks.routes import Monday
 from app.tasks.week import week_read
-from app.turnover import rules
+from app.turnover import replan, rules
 from app.turnover.dependencies import Today
 
 router = APIRouter(tags=["weeks"])
@@ -31,4 +32,44 @@ def plan_next_week(
     it returns the week as it is."""
     with database.transaction(user_id, "plan next week") as connection:
         rules.open_ahead(connection, user_id, week, today)
+        return week_read(connection, user_id, week, today)
+
+
+@router.post("/weeks/{week}/replan", responses=NOT_ALLOWED)
+def replan_week(
+    week: Monday,
+    request: ReplanRequest,
+    database: CurrentDatabase,
+    user_id: CurrentUserId,
+    today: Today,
+) -> Replanned:
+    """Places the app's own open recurring work again, with the rule a week's opening uses:
+    the current week from tomorrow (or today, if asked), or next week once it's planned.
+    Only goal sessions and flexible recurring tasks move, in the bank or on a day still
+    ahead; nothing placed by hand, done or on a fixed day. Returns the week and what moved.
+    Sent again, nothing more moves, and the answer says so."""
+    with database.transaction(user_id, "re-plan week") as connection:
+        moves = replan.replan_week(
+            connection, user_id, week, today, include_today=request.include_today
+        )
+        return Replanned(
+            week=week_read(connection, user_id, week, today),
+            moves=[Move(task_id=s.task_id, from_day=s.from_day, to_day=s.to_day) for s in moves],
+        )
+
+
+@router.post("/weeks/{week}/replan/undo")
+def undo_replan(
+    week: Monday,
+    request: UndoReplanRequest,
+    database: CurrentDatabase,
+    user_id: CurrentUserId,
+    today: Today,
+) -> Week:
+    """Puts back what `replanWeek` moved: send its `moves` as they came. A task moved, done
+    or placed by hand since stays where it is, and nothing goes on a day before today.
+    Sent again, nothing more changes."""
+    with database.transaction(user_id, "undo re-plan") as connection:
+        moves = [Shift(m.task_id, m.from_day, m.to_day) for m in request.moves]
+        replan.undo_replan(connection, user_id, week, today, moves)
         return week_read(connection, user_id, week, today)

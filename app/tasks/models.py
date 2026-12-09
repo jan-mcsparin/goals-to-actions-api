@@ -456,3 +456,31 @@ class StepOrder(ApiModel):
 class Swapped(ApiModel):
     to_bank: Task
     placed: Task
+
+
+class ReplanRequest(ApiModel):
+    include_today: bool = Field(
+        default=False,
+        description="For the current week: re-plan from today rather than tomorrow. Ignored for "
+        "next week, which is re-planned whole.",
+    )
+
+
+class Move(ApiModel):
+    """A task the app placed, moved by a re-plan."""
+
+    task_id: UUID
+    from_day: date | None = Field(description="Where it was. Empty means the week's bank.")
+    to_day: date
+
+
+class Replanned(ApiModel):
+    week: Week
+    moves: list[Move] = Field(
+        description="Only the tasks whose day changed. Empty when nothing needed to move. Sent "
+        "back to `undoReplan` to put them back."
+    )
+
+
+class UndoReplanRequest(ApiModel):
+    moves: Annotated[list[Move], Field(max_length=500)]

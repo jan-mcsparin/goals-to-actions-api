@@ -31,6 +31,7 @@ from app.tasks.models import (
     TaskEdit,
     ToBank,
 )
+from app.turnover.replan import replan_week, undo_replan
 from app.turnover.rules import catch_up, open_ahead
 
 NEW_GOAL = NewGoal(type="oneOff", label="Move house", measurable_line="Keys handed in")
@@ -142,6 +143,12 @@ WRITES: dict[str, Callable[[Connection], object]] = {
     ),
     "plan next week": lambda tx: open_ahead(
         tx, FIXED_USER_ID, date(2026, 11, 23), date(2026, 11, 18)
+    ),
+    "re-plan week": lambda tx: replan_week(
+        tx, FIXED_USER_ID, date(2026, 11, 16), date(2026, 11, 18), include_today=False
+    ),
+    "undo re-plan": lambda tx: undo_replan(
+        tx, FIXED_USER_ID, date(2026, 11, 16), date(2026, 11, 18), []
     ),
     "delete recurring item": lambda tx: item_rules.delete(tx, FIXED_USER_ID, uuid4()),
     "update recurring item": lambda tx: item_rules.update(

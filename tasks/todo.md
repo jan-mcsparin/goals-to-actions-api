@@ -13,4 +13,4 @@ Each task: failing test first, then the change; one commit. API: ruff, ruff form
 - [x] 8. Front end: `ReplanSheet` and the link on Week
 - [x] 9. Docs: ADR-013 amended, flows, screens README, checks 07, brief, maps
 - [x] Checkpoint 2: both repos' checks, and a live check on the real API by a Sonnet agent
-- [ ] Review, then the PRs (API first)
+- [x] Review, then the PRs (API first)

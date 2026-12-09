@@ -43,13 +43,8 @@ def place(
     """Where each group's tasks go, in the given order: each group sees the days as the
     earlier ones left them. `load` is how many tasks each day already holds. The cap is not
     consulted. A group puts at most one task on a day (a fixed-day item aside); what doesn't
-    fit in the days left from `first_day` stays in the bank. Only re-planning passes a
-    `first_day` before Monday, for the days a wrap-up left; nothing else is placed there."""
-    start = min(first_day, week)
-    span = (week + timedelta(days=7) - start).days
-    counts = {
-        start + timedelta(days=n): load.get(start + timedelta(days=n), 0) for n in range(span)
-    }
+    fit in the days left from `first_day` stays in the bank."""
+    counts = {week + timedelta(days=n): load.get(week + timedelta(days=n), 0) for n in range(7)}
     placed: list[Placement] = []
     for group in groups:
         start = max(first_day, group.starts_on or first_day)
@@ -90,9 +85,48 @@ def replan(
         counts.update(day for task_id in group.task_ids if (day := current[task_id]) is not None)
     free = [group for group in ordered if group not in stuck]
     chosen = {
-        placement.task_id: placement.day for placement in place(week, first_day, counts, free)
+        placement.task_id: placement.day
+        for placement in place_with_leftover(week, first_day, counts, free)
     }
     return [move for group in free for move in fewest_moves(group, chosen, current)]
+
+
+def place_with_leftover(
+    week: date, first_day: date, load: Mapping[date, int], groups: Sequence[Group]
+) -> list[Placement]:
+    """`place` for re-planning. When `first_day` is before Monday, on a day a wrap-up left
+    (#95), each of those days holding nothing first gets one task, the groups taking them in
+    turn in the given order, so an early wrap-up leaves no empty days. The rest are placed
+    from Monday as usual."""
+    counts = Counter(load)
+    rest = [group for group in groups if group.task_ids]
+    early: list[Placement] = []
+    turn = 0
+    for n in range(max(0, (week - first_day).days)):
+        day = first_day + timedelta(days=n)
+        if counts[day] or not rest:
+            continue
+        for k in range(len(rest)):
+            i = (turn + k) % len(rest)
+            if can_take(rest[i], day):
+                early.append(Placement(rest[i].task_ids[0], day))
+                rest[i] = replace(rest[i], task_ids=rest[i].task_ids[1:])
+                counts[day] += 1
+                turn = i + 1
+                break
+    rest = [group for group in rest if group.task_ids]
+    return early + place(week, max(first_day, week), counts, rest)
+
+
+def can_take(group: Group, day: date) -> bool:
+    """Whether a group has a task left for a day a wrap-up left: not a fixed-day item, not
+    before its start, and none of its tasks there already."""
+    return (
+        bool(group.task_ids)
+        and not group.fixed_days
+        and (group.starts_on is None or group.starts_on <= day)
+        and day not in group.earlier_days
+    )
 
 
 def fewest_moves(
@@ -127,8 +161,10 @@ def ahead_of_the_bank(group: Group, current: Mapping[UUID, date | None]) -> Grou
 def fits(week: date, first_day: date, group: Group, current: Mapping[UUID, date | None]) -> bool:
     """Whether every one of the group's tasks now on a day would find a day. How many find
     one depends only on the days left and the group's earlier days, never on the load, so
-    the group is placed on its own."""
-    placed = {placement.task_id for placement in place(week, first_day, {}, [group])}
+    the group is placed on its own. The days a wrap-up left aren't counted: they can only
+    add room."""
+    monday_on = max(first_day, week)
+    placed = {placement.task_id for placement in place(week, monday_on, {}, [group])}
     return all(task_id in placed for task_id in group.task_ids if current[task_id] is not None)
 
 

@@ -334,9 +334,11 @@ def test_after_a_thursday_wrap_up_re_planning_reaches_the_leftover_days(
     placed = days(opened, NEXT_WEEK)
     sessions = placed["Lifting session"]
     assert len(sessions) == len(set(sessions)) == 3
-    moved_to = [move["toDay"] for move in body["moves"]]
-    assert min(moved_to) < NEXT_WEEK.isoformat()
-    assert min(moved_to) >= first.isoformat()
+    assert min(move["toDay"] for move in body["moves"]) >= first.isoformat()
+    # Each day the wrap-up left, from the first, gets one; the rest go from Monday.
+    on_days = [day for found in placed.values() for day in found if day is not None]
+    for n in range((NEXT_WEEK - first).days):
+        assert on_days.count(date.fromordinal(first.toordinal() + n)) == 1
     assert all(day is not None and day >= first for day in placed["Stretch"])
     assert len(set(placed["Stretch"])) == len(placed["Stretch"])
     assert body["week"]["days"][0]["day"] == "2026-11-19"
@@ -358,13 +360,18 @@ def test_after_a_wrap_up_undo_puts_back_what_re_planning_moved(
     opened: Connection, planner_client: TestClient, fixed_clock: FixedClock
 ) -> None:
     wrap_up_thursday(planner_client, fixed_clock)
-    before = days(opened, NEXT_WEEK)
+    before = sorted_days(opened, NEXT_WEEK)
     body = replan_week(planner_client, NEXT_WEEK)
     assert body["moves"] != []
 
     undo(planner_client, body["moves"], NEXT_WEEK)
 
-    assert days(opened, NEXT_WEEK) == before
+    assert sorted_days(opened, NEXT_WEEK) == before
+
+
+def sorted_days(connection: Connection, week: date) -> dict[str, list[date | None]]:
+    """`days`, each title's days in order: tasks that share a number come in any order."""
+    return {title: sorted(found, key=str) for title, found in days(connection, week).items()}
 
 
 def test_re_planning_is_audited(opened: Connection, planner_client: TestClient) -> None:

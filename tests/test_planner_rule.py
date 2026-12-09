@@ -147,8 +147,7 @@ def test_properties_hold_for_many_weeks() -> None:
         assert {p.task_id for p in placed} <= given
         assert len({p.task_id for p in placed}) == len(placed)
         for p in placed:
-            # Before Monday only when asked: re-planning the days a wrap-up left.
-            assert min(MON, first_day) <= p.day <= SUN
+            assert MON <= p.day <= SUN
             assert p.day >= first_day
         for group in groups:
             for p in placed:
@@ -240,3 +239,42 @@ def test_replan_gives_the_only_free_day_to_a_task_on_a_day_before_one_in_the_ban
     group = Group((a, b), earlier_days=(SAT,))
 
     assert replan(MON, SAT, {}, [group], {a: None, b: SAT}) == [Shift(b, SAT, SUN)]
+
+
+# After a wrap-up on the Thursday before (#95): the new week reaches back over Thu 12 to Sun 15.
+WRAPPED_THU = MON - timedelta(days=4)
+LEFT_FRI, LEFT_SAT, LEFT_SUN = (MON - timedelta(days=n) for n in (3, 2, 1))
+
+
+def test_replan_puts_one_on_each_empty_leftover_day_in_turn_then_spreads_the_rest() -> None:
+    stretch = Group(ids(2, start=10))
+    lifting = Group(ids(3, start=20))
+    current = {
+        task_id: MON + timedelta(days=n) for n, task_id in enumerate(ids(2, 10) + ids(3, 20))
+    }
+
+    moves = replan(MON, LEFT_FRI, {TUE: 1}, [stretch, lifting], current)
+    after = current | {move.task_id: move.to_day for move in moves}
+
+    assert sorted(after[t] for t in stretch.task_ids) == [LEFT_FRI, LEFT_SUN]
+    assert sorted(after[t] for t in lifting.task_ids) == [LEFT_SAT, MON, THU]
+
+
+def test_replan_leaves_a_leftover_day_that_already_holds_something() -> None:
+    (a,) = ids(1)
+
+    moves = replan(MON, LEFT_SAT, {LEFT_SAT: 1}, [Group((a,))], {a: None})
+
+    assert moves == [Shift(a, None, LEFT_SUN)]
+
+
+def test_replan_puts_nothing_on_a_leftover_day_before_the_group_starts() -> None:
+    (a,) = ids(1)
+
+    moves = replan(MON, LEFT_FRI, {}, [Group((a,), starts_on=MON)], {a: None})
+
+    assert moves == [Shift(a, None, MON)]
+
+
+def test_place_alone_never_reaches_before_monday() -> None:
+    assert days_of(Group(ids(3)), first_day=WRAPPED_THU) == [MON, WED, FRI]

@@ -54,3 +54,25 @@ def first_day(weeks: OpenWeeks, week: date, today: date, *, include_today: bool)
     if week == weeks.next and weeks.next_open:
         return week
     raise NotAllowed("Only this week, or next week once it's planned, can be re-planned.")
+
+
+def undo_replan(
+    connection: Connection, user_id: UUID, week: date, today: date, moves: list[Move]
+) -> None:
+    """Puts back what a re-plan moved, as it returned it: each row only if it is still where
+    the re-plan put it, open and not placed by hand since, and only onto the bank or a day of
+    the week from today on. Anything else is left as it is."""
+    lock_user(connection, user_id)
+    queries = planner.Querier(connection)
+    for move in moves:
+        if move.from_day is not None and not today <= move.from_day <= week + timedelta(days=6):
+            continue
+        queries.undo_generated_move(
+            planner.UndoGeneratedMoveParams(
+                from_day=move.from_day,
+                task_id=move.task_id,
+                user_id=user_id,
+                week=week,
+                to_day=move.to_day,
+            )
+        )

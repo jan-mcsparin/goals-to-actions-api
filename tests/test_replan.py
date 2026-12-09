@@ -2,7 +2,7 @@
 
 from datetime import date
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -323,3 +323,93 @@ def test_sent_again_nothing_more_moves_and_the_answer_says_so(
     assert second["moves"] == []
     assert second["week"] == first["week"]
     assert days(opened, WEEK) == after_first
+
+
+# Undo.
+
+
+def undo(client: TestClient, moves: list[dict[str, Any]], week: date = WEEK) -> dict[str, Any]:
+    response = client.post(f"/api/weeks/{week.isoformat()}/replan/undo", json={"moves": moves})
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def crowded(connection: Connection) -> None:
+    """A Stretch moved by hand to Sunday, so re-planning moves the other and a session."""
+    set_day(connection, task_on(connection, "Stretch", nov(19)), nov(22), by_hand=True)
+
+
+def test_undo_puts_everything_back(opened: Connection, planner_client: TestClient) -> None:
+    crowded(opened)
+    before = days(opened, WEEK)
+    moves = replan_week(planner_client)["moves"]
+    assert days(opened, WEEK) != before
+
+    body = undo(planner_client, moves)
+
+    assert days(opened, WEEK) == before
+    assert body["week"] == WEEK.isoformat()
+
+
+def test_undo_leaves_what_the_person_has_changed_since(
+    opened: Connection, planner_client: TestClient
+) -> None:
+    crowded(opened)
+    moves = replan_week(planner_client)["moves"]
+    stretch, session = (UUID(move["taskId"]) for move in moves)
+    set_day(opened, stretch, nov(20), by_hand=True)
+    opened.execute(
+        text("update task_weeks set outcome = 'done' where task_id = :id"), {"id": session}
+    )
+
+    undo(planner_client, moves)
+
+    assert task_on(opened, "Stretch", nov(20)) == stretch
+    assert task_on(opened, "Lifting session", nov(19)) == session
+
+
+def test_undo_never_puts_a_task_on_a_day_before_today(
+    opened: Connection, planner_client: TestClient
+) -> None:
+    session = task_on(opened, "Lifting session", nov(20))
+    move = {"taskId": str(session), "fromDay": "2026-11-16", "toDay": "2026-11-20"}
+
+    undo(planner_client, [move])
+
+    assert task_on(opened, "Lifting session", nov(20)) == session
+
+
+def test_undo_sent_twice_changes_nothing_more(
+    opened: Connection, planner_client: TestClient
+) -> None:
+    crowded(opened)
+    moves = replan_week(planner_client)["moves"]
+    first = undo(planner_client, moves)
+    after_first = days(opened, WEEK)
+
+    second = undo(planner_client, moves)
+
+    assert second == first
+    assert days(opened, WEEK) == after_first
+
+
+def test_undo_naming_a_task_that_isnt_there_changes_nothing(
+    opened: Connection, planner_client: TestClient
+) -> None:
+    before = days(opened, WEEK)
+    move = {"taskId": str(uuid4()), "fromDay": None, "toDay": "2026-11-20"}
+
+    undo(planner_client, [move])
+
+    assert days(opened, WEEK) == before
+
+
+def test_undo_is_audited(opened: Connection, planner_client: TestClient) -> None:
+    crowded(opened)
+    undo(planner_client, replan_week(planner_client)["moves"])
+
+    actions = opened.execute(
+        text("select count(*) from audit_log where action = 'undo re-plan'")
+    ).scalar_one()
+    assert actions > 0

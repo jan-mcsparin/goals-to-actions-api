@@ -392,6 +392,20 @@ def wrap_up_week(given: Given) -> Request:
     return "POST", f"/api/weeks/{this_week().isoformat()}/wrap-up", None
 
 
+def undo_replan(given: Given) -> Request:
+    create_goal(given.client, lifting())
+    given.connection.execute(
+        text(
+            "update task_weeks set planned_day = null where task_id ="
+            " (select task_id from task_weeks order by planned_day desc limit 1)"
+        )
+    )
+    week = this_week().isoformat()
+    replanned = given.client.post(f"/api/weeks/{week}/replan", json={})
+    assert replanned.json()["moves"], replanned.text
+    return "POST", f"/api/weeks/{week}/replan/undo", {"moves": replanned.json()["moves"]}
+
+
 def plan_next_week(given: Given) -> Request:
     return "POST", f"/api/weeks/{(this_week() + timedelta(weeks=1)).isoformat()}/open", None
 
@@ -461,6 +475,7 @@ CASES: dict[str, Arrange] = {
     "deleteTask": delete_task,
     "wrapUpWeek": wrap_up_week,
     "planNextWeek": plan_next_week,
+    "undoReplan": undo_replan,
     "setIntensity": set_intensity,
     "setPlanNextWeek": set_plan_next_week,
     "signOut": sign_out,

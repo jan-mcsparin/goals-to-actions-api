@@ -2520,6 +2520,23 @@
         "title": "ToBank",
         "type": "object"
       },
+      "UndoReplanRequest": {
+        "properties": {
+          "moves": {
+            "items": {
+              "$ref": "#/components/schemas/Move"
+            },
+            "maxItems": 500,
+            "title": "Moves",
+            "type": "array"
+          }
+        },
+        "required": [
+          "moves"
+        ],
+        "title": "UndoReplanRequest",
+        "type": "object"
+      },
       "Upcoming": {
         "properties": {
           "tasks": {
@@ -7451,6 +7468,77 @@
           }
         ],
         "summary": "Replan Week",
+        "tags": [
+          "weeks"
+        ]
+      }
+    },
+    "/api/weeks/{week}/replan/undo": {
+      "post": {
+        "description": "Puts back what `replanWeek` moved: send its `moves` as they came. A task moved, done\nor placed by hand since stays where it is, and nothing goes on a day before today.\nSent again, nothing more changes.",
+        "operationId": "undoReplan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "week",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Week",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-time-zone",
+            "required": true,
+            "schema": {
+              "title": "X-Time-Zone",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoReplanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Week"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Undo Replan",
         "tags": [
           "weeks"
         ]

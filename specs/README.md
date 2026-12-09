@@ -68,7 +68,7 @@ The front end's #31 follows it.
 | 20 | [`plan-next-week`](plan-next-week.md) | #76 | Next week opened on request any day; the opening-time setting; mid-week wrap-up; ADR-009 revisited. Built. | 7, 8, 11 |
 | 21 | [`milestone-order`](milestone-order.md) | #73 | Milestones in date order, undated ones placed by hand; a plain `updateMilestone` and a new `adjustMilestone` for the not-yet follow-up. Built. | 4 |
 | 22 | [`recurring-days`](recurring-days.md) | #75 | A fixed-day item on several weekdays, or any day to the 31st (the last day in shorter months); one task per due day. Built. | 6, 7, 8, 16 |
-| 23 | [`replan`](replan.md) | #77 | Re-plan a week on request: the planner's own placement again over the days left, for the app's open recurring work (on days ahead and in the bank); undo from the moves it returns. ADR-013 amended. Approved 2026-12-09. | 7, 20 |
+| 23 | [`replan`](replan.md) | #77 | Re-plan a week on request: the planner's own placement again over the days left, for the app's open recurring work (on days ahead and in the bank); undo from the moves it returns. ADR-013 amended. Built. | 7, 20 |
 
 Order: #70 (no spec) → 18 → 19 → 20, each followed by its front-end piece (#119 after 18, #112 after 19, #118 after 20). 21 is followed by the front end's #115, and 22 by #121. 23 (re-planning, #77) is followed by #123.
 

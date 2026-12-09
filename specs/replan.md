@@ -1,6 +1,6 @@
 # Spec: Re-plan a week on request, with undo
 
-Status: approved 2026-12-09, all five decisions as written (1 settled with Jan, 2 to 5 as recommended); plan in `../tasks/plan.md`. Issue: [#77](https://github.com/jan-mcsparin/goals-to-actions-api/issues/77). From [design review round 1](../../docs/briefs/design-review-round-1.md), part E; screens `e1`, `e2` in `docs/screens/round-1/`. Amends ADR-013. An addition to `planner` and `plan-next-week`. The front end's [#123](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/123) ([`specs/123-replan.md`](../../web-frontend/specs/123-replan.md)) waits on it.
+Status: built 2026-12-09 (plan in `../tasks/plan.md`; what changed while building is under As built). Approved the same day, all five decisions as written (1 settled with Jan, 2 to 5 as recommended). Issue: [#77](https://github.com/jan-mcsparin/goals-to-actions-api/issues/77). From [design review round 1](../../docs/briefs/design-review-round-1.md), part E; screens `e1`, `e2` in `docs/screens/round-1/`. Amends ADR-013. An addition to `planner` and `plan-next-week`. The front end's [#123](https://github.com/jan-mcsparin/goals-to-actions-web-frontend/issues/123) ([`specs/123-replan.md`](../../web-frontend/specs/123-replan.md)) waits on it.
 
 ## Objective
 
@@ -88,3 +88,12 @@ uv run python -m app.openapi
 3. **What counts as moved.** Recommended: a row whose day changed, including bank to day. A row re-placed on its own day isn't counted.
 4. **A candidate that finds no day.** Recommended: it keeps its day (5 above), so re-plan never empties a day into the bank. This is rare: it takes a session moved by hand onto a day that the group would otherwise need.
 5. **Undo onto a day that has passed** (re-plan just before midnight, undo after). Recommended: that row stays where re-plan put it, since nothing is placed before today.
+
+## As built
+
+- **`Move` is `{ taskId, fromDay, toDay }`,** not `from` and `to`. `from` is a Python keyword, and `fromDay` says what it holds. The body's `includeToday` defaults to false.
+- **Fewest moves.** Within a group, a task already on one of the days the rule picks stays there, and only the rest move. Without this, spreading three sessions from Fri–Sun to Thu–Sat would have shifted all three and reported "3 tasks moved", when really one moved from Sunday to Thursday. The days chosen are still `place`'s.
+- **Decision 4, made safe.** A group in which a task on a day finds no day keeps *all* its days (not just that task's), and counts on them for the groups after. Moving the rest could otherwise put two of a goal's sessions on one day. A group's tasks on days are placed ahead of its bank tasks, so when days run short, a bank task is the one left out.
+- **The code** is `replan` and `fewest_moves` in `app/planner.py` (pure), and `replan_week`, `first_day` and `undo_replan` in a new `app/turnover/replan.py`. The routes sit beside `planNextWeek` in `app/turnover/routes.py`. The queries are `ListReplanCandidates`, `MoveGeneratedTask` and `UndoGeneratedMove` in `db/queries/planner.sql`.
+- **Repeats.** Sent twice, `replanWeek` changes no data, but its second answer has no moves, so it's in `SAYS_WHAT_IT_DID` in `tests/test_repeats.py` rather than `CASES`, with its own test in `tests/test_replan.py`. `test_other_user.py` runs it too. `undoReplan` is an ordinary case.
+

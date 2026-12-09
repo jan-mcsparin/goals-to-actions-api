@@ -7,10 +7,10 @@ Each task: failing test first, then the change; one commit. API: ruff, ruff form
 - [x] 3. API: `replanWeek` (rule, route, models, `openapi.json`); `test_replan`, repeats, lock
 - [x] 4. API: `undoReplan` (rule, route, `openapi.json`); tests, repeats, lock
 - [ ] Checkpoint 1: the API's four checks by a Sonnet agent; contract reviewed
-- [ ] 5. Front end: types, `realPlan` and mock calls
-- [ ] 6. Front end: `domain/replan.ts` (`replannable`, `canChooseToday`, toast lines)
-- [ ] 7. Front end: `useWeek` re-plan, toast, undo, failures
-- [ ] 8. Front end: `ReplanSheet` and the link on Week
-- [ ] 9. Docs: ADR-013 amended, flows, screens README, checks 07, brief, maps
+- [x] 5. Front end: types, `realPlan` and mock calls
+- [x] 6. Front end: `domain/replan.ts` (`replannable`, `canChooseToday`, toast lines)
+- [x] 7. Front end: `useWeek` re-plan, toast, undo, failures
+- [x] 8. Front end: `ReplanSheet` and the link on Week
+- [x] 9. Docs: ADR-013 amended, flows, screens README, checks 07, brief, maps
 - [ ] Checkpoint 2: both repos' checks, and a live check on the real API by a Sonnet agent
 - [ ] Review, then the PRs (API first)

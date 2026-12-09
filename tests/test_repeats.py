@@ -392,7 +392,8 @@ def wrap_up_week(given: Given) -> Request:
     return "POST", f"/api/weeks/{this_week().isoformat()}/wrap-up", None
 
 
-def undo_replan(given: Given) -> Request:
+def replan_week(given: Given) -> Request:
+    """A goal's last session sent to the bank, so a re-plan has something to place."""
     create_goal(given.client, lifting())
     given.connection.execute(
         text(
@@ -400,8 +401,13 @@ def undo_replan(given: Given) -> Request:
             " (select task_id from task_weeks order by planned_day desc limit 1)"
         )
     )
+    return "POST", f"/api/weeks/{this_week().isoformat()}/replan", {}
+
+
+def undo_replan(given: Given) -> Request:
+    method, path, body = replan_week(given)
+    replanned = given.client.request(method, path, json=body)
     week = this_week().isoformat()
-    replanned = given.client.post(f"/api/weeks/{week}/replan", json={})
     assert replanned.json()["moves"], replanned.text
     return "POST", f"/api/weeks/{week}/replan/undo", {"moves": replanned.json()["moves"]}
 
@@ -540,8 +546,9 @@ def test_a_write_sent_twice_gives_the_same_answer_and_data(
 ONE_SHOT = {"redeemCode", "addPasskey", "startSignIn", "finishSignIn", "signInLocally"}
 
 # Sent again, these change nothing more, but the answer says what this send did (spec
-# `replan`: the moves). Each has its own test of that in its module.
-SAYS_WHAT_IT_DID = {"replanWeek"}
+# `replan`: the moves). Each has its own test of that in its module; the other-user test
+# runs these too.
+SAYS_WHAT_IT_DID: dict[str, Arrange] = {"replanWeek": replan_week}
 
 
 def test_every_write_in_the_api_has_a_case(client: TestClient) -> None:
@@ -553,5 +560,5 @@ def test_every_write_in_the_api_has_a_case(client: TestClient) -> None:
         if method in {"put", "post", "patch", "delete"}
     }
 
-    assert writes - CASES.keys() - ONE_SHOT - SAYS_WHAT_IT_DID == set()
+    assert writes - CASES.keys() - ONE_SHOT - SAYS_WHAT_IT_DID.keys() == set()
     assert CASES.keys() - writes == set()

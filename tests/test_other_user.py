@@ -20,6 +20,7 @@ from tests.conftest import PINNED, FixedClock
 from tests.test_goals import ZONE, create_goal, lifting
 from tests.test_repeats import (
     CASES,
+    SAYS_WHAT_IT_DID,
     Given,
     aspiration,
     goal,
@@ -147,7 +148,7 @@ def leaked(ids: set[str], answer: str) -> set[str]:
     return {row_id for row_id in ids if row_id in answer}
 
 
-@pytest.mark.parametrize("operation", CASES)
+@pytest.mark.parametrize("operation", CASES | SAYS_WHAT_IT_DID)
 def test_a_second_user_cant_change_the_first_users_rows(
     operation: str,
     zoned: TestClient,
@@ -155,7 +156,8 @@ def test_a_second_user_cant_change_the_first_users_rows(
     fixed_clock: FixedClock,
     second_user: str,
 ) -> None:
-    method, path, body = CASES[operation](Given(zoned, connection, fixed_clock))
+    arrange = (CASES | SAYS_WHAT_IT_DID)[operation]
+    method, path, body = arrange(Given(zoned, connection, fixed_clock))
     before = snapshot(connection)
     ids = first_users_ids(connection)
 
@@ -217,7 +219,7 @@ def test_every_operation_has_a_case(client: TestClient) -> None:
         for operation in methods.values()
     }
 
-    assert operations - OPEN - CASES.keys() - READS.keys() == set()
+    assert operations - OPEN - CASES.keys() - SAYS_WHAT_IT_DID.keys() - READS.keys() == set()
 
 
 def test_a_second_user_sees_none_of_the_first_users_past_or_later_weeks(

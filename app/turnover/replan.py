@@ -9,14 +9,14 @@ from sqlalchemy import Connection
 
 from app.db import planner
 from app.errors import NotAllowed
-from app.planner import Move, groups_of, replan
+from app.planner import Shift, groups_of, replan
 from app.users import lock_user
 from app.weeks import OpenWeeks, open_weeks
 
 
 def replan_week(
     connection: Connection, user_id: UUID, week: date, today: date, *, include_today: bool
-) -> list[Move]:
+) -> list[Shift]:
     """Places the app's own open recurring work in the week again, with the planner's rule,
     and returns what moved. Nothing placed by hand, done, fixed-day, carried over or before
     the first day changes."""
@@ -57,7 +57,7 @@ def first_day(weeks: OpenWeeks, week: date, today: date, *, include_today: bool)
 
 
 def undo_replan(
-    connection: Connection, user_id: UUID, week: date, today: date, moves: list[Move]
+    connection: Connection, user_id: UUID, week: date, today: date, moves: list[Shift]
 ) -> None:
     """Puts back what a re-plan moved, as it returned it: each row only if it is still where
     the re-plan put it, open and not placed by hand since, and only onto the bank or a day of

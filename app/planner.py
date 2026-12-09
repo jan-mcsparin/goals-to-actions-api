@@ -59,7 +59,9 @@ def place(
 
 
 @dataclass(frozen=True)
-class Move:
+class Shift:
+    """A task a re-plan moves: from its day (`None` for the bank) to another."""
+
     task_id: UUID
     from_day: date | None
     to_day: date
@@ -71,7 +73,7 @@ def replan(
     load: Mapping[date, int],
     groups: Sequence[Group],
     current: Mapping[UUID, date | None],
-) -> list[Move]:
+) -> list[Shift]:
     """Re-planning a week (spec `replan`): `place` over the candidates as if lifted, where
     `current` is each candidate's day (`None` for the bank) and `load` leaves them out. Gives
     the moves, and only where the day changes. Nothing goes to the bank: a group in which a
@@ -90,7 +92,7 @@ def replan(
 
 def fewest_moves(
     group: Group, chosen: Mapping[UUID, date], current: Mapping[UUID, date | None]
-) -> list[Move]:
+) -> list[Shift]:
     """The group's chosen days, filled so that a task already on one stays: the rest take
     the days left over, in order."""
     placed = [task_id for task_id in group.task_ids if task_id in chosen]
@@ -103,7 +105,8 @@ def fewest_moves(
             staying.append(task_id)
     moving = [task_id for task_id in placed if task_id not in staying]
     return [
-        Move(task_id, current[task_id], day) for task_id, day in zip(moving, days_left, strict=True)
+        Shift(task_id, current[task_id], day)
+        for task_id, day in zip(moving, days_left, strict=True)
     ]
 
 

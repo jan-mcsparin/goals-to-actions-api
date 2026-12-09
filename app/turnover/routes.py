@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
 from app.dependencies import CurrentDatabase, CurrentUserId
-from app.planner import Move as PlannedMove
+from app.planner import Shift
 from app.schemas import NOT_ALLOWED
 from app.tasks.models import Move, Replanned, ReplanRequest, UndoReplanRequest, Week
 from app.tasks.routes import Monday
@@ -54,7 +54,7 @@ def replan_week(
         )
         return Replanned(
             week=week_read(connection, user_id, week, today),
-            moves=[Move(task_id=m.task_id, from_day=m.from_day, to_day=m.to_day) for m in moves],
+            moves=[Move(task_id=s.task_id, from_day=s.from_day, to_day=s.to_day) for s in moves],
         )
 
 
@@ -70,6 +70,6 @@ def undo_replan(
     or placed by hand since stays where it is, and nothing goes on a day before today.
     Sent again, nothing more changes."""
     with database.transaction(user_id, "undo re-plan") as connection:
-        moves = [PlannedMove(m.task_id, m.from_day, m.to_day) for m in request.moves]
+        moves = [Shift(m.task_id, m.from_day, m.to_day) for m in request.moves]
         replan.undo_replan(connection, user_id, week, today, moves)
         return week_read(connection, user_id, week, today)

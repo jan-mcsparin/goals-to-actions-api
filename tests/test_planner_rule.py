@@ -4,7 +4,7 @@ import random
 from datetime import date, timedelta
 from uuid import UUID
 
-from app.planner import Group, Move, place, replan
+from app.planner import Group, Shift, place, replan
 
 MON = date(2026, 11, 16)
 TUE, WED, THU, FRI, SAT, SUN = (MON + timedelta(days=n) for n in range(1, 7))
@@ -184,7 +184,7 @@ def test_replan_moves_a_session_off_a_crowded_day() -> None:
     # From Thursday; Friday is crowded with hand placements, Monday's session is past.
     moves = replan(MON, THU, {FRI: 3}, [group], {a: FRI, b: SAT})
 
-    assert moves == [Move(a, FRI, THU)]
+    assert moves == [Shift(a, FRI, THU)]
 
 
 def test_replan_gives_no_moves_when_everything_is_where_the_rule_puts_it() -> None:
@@ -196,7 +196,7 @@ def test_replan_gives_no_moves_when_everything_is_where_the_rule_puts_it() -> No
 
 def test_replan_places_a_session_waiting_in_the_bank() -> None:
     (a,) = ids(1)
-    assert replan(MON, WED, {}, [Group((a,))], {a: None}) == [Move(a, None, WED)]
+    assert replan(MON, WED, {}, [Group((a,))], {a: None}) == [Shift(a, None, WED)]
 
 
 def test_replan_leaves_a_group_as_it_is_when_a_task_on_a_day_finds_none() -> None:
@@ -222,7 +222,7 @@ def test_a_group_left_as_it_is_still_counts_on_its_days() -> None:
     # Sunday holds the hand-moved session and the stuck group's other; Saturday only one.
     moves = replan(MON, SAT, {SUN: 1}, [stuck, other], {a: SUN, b: SAT, c: SUN})
 
-    assert moves == [Move(c, SUN, SAT)]
+    assert moves == [Shift(c, SUN, SAT)]
 
 
 def test_replan_keeps_tasks_already_on_a_chosen_day_and_moves_only_the_rest() -> None:
@@ -230,7 +230,7 @@ def test_replan_keeps_tasks_already_on_a_chosen_day_and_moves_only_the_rest() ->
     # From Thursday, three sessions go Thu, Fri, Sat; Fri and Sat already hold one each.
     moves = replan(MON, THU, {SUN: 1}, [Group((a, b, c))], {a: FRI, b: SAT, c: SUN})
 
-    assert moves == [Move(c, SUN, THU)]
+    assert moves == [Shift(c, SUN, THU)]
 
 
 def test_replan_gives_the_only_free_day_to_a_task_on_a_day_before_one_in_the_bank() -> None:
@@ -238,4 +238,4 @@ def test_replan_gives_the_only_free_day_to_a_task_on_a_day_before_one_in_the_ban
     # Saturday holds a session moved by hand and one the app put there; Sunday is free.
     group = Group((a, b), earlier_days=(SAT,))
 
-    assert replan(MON, SAT, {}, [group], {a: None, b: SAT}) == [Move(b, SAT, SUN)]
+    assert replan(MON, SAT, {}, [group], {a: None, b: SAT}) == [Shift(b, SAT, SUN)]

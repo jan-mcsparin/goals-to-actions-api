@@ -524,6 +524,10 @@ def test_a_write_sent_twice_gives_the_same_answer_and_data(
 # A code and a challenge work once, on purpose (spec `sign-in`).
 ONE_SHOT = {"redeemCode", "addPasskey", "startSignIn", "finishSignIn", "signInLocally"}
 
+# Sent again, these change nothing more, but the answer says what this send did (spec
+# `replan`: the moves). Each has its own test of that in its module.
+SAYS_WHAT_IT_DID = {"replanWeek"}
+
 
 def test_every_write_in_the_api_has_a_case(client: TestClient) -> None:
     schema = client.get("/api/openapi.json").json()
@@ -534,5 +538,5 @@ def test_every_write_in_the_api_has_a_case(client: TestClient) -> None:
         if method in {"put", "post", "patch", "delete"}
     }
 
-    assert writes - CASES.keys() - ONE_SHOT == set()
+    assert writes - CASES.keys() - ONE_SHOT - SAYS_WHAT_IT_DID == set()
     assert CASES.keys() - writes == set()

@@ -1105,6 +1105,41 @@
         "title": "MonthlySchedule",
         "type": "object"
       },
+      "Move": {
+        "description": "A task the app placed, moved by a re-plan.",
+        "properties": {
+          "fromDay": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where it was. Empty means the week's bank.",
+            "title": "Fromday"
+          },
+          "taskId": {
+            "format": "uuid",
+            "title": "Taskid",
+            "type": "string"
+          },
+          "toDay": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskId",
+          "fromDay",
+          "toDay"
+        ],
+        "title": "Move",
+        "type": "object"
+      },
       "NewCheckIn": {
         "description": "A check-in against Next: the first milestone that isn't hit, or the goal's own line\n(`milestoneId` empty) once every milestone is hit. Dated today where the phone is.",
         "properties": {
@@ -1820,6 +1855,39 @@
           "code"
         ],
         "title": "RedeemCode",
+        "type": "object"
+      },
+      "ReplanRequest": {
+        "properties": {
+          "includeToday": {
+            "default": false,
+            "description": "For the current week: re-plan from today rather than tomorrow. Ignored for next week, which is re-planned whole.",
+            "title": "Includetoday",
+            "type": "boolean"
+          }
+        },
+        "title": "ReplanRequest",
+        "type": "object"
+      },
+      "Replanned": {
+        "properties": {
+          "moves": {
+            "description": "Only the tasks whose day changed. Empty when nothing needed to move. Sent back to `undoReplan` to put them back.",
+            "items": {
+              "$ref": "#/components/schemas/Move"
+            },
+            "title": "Moves",
+            "type": "array"
+          },
+          "week": {
+            "$ref": "#/components/schemas/Week"
+          }
+        },
+        "required": [
+          "week",
+          "moves"
+        ],
+        "title": "Replanned",
         "type": "object"
       },
       "Retirement": {
@@ -7302,6 +7370,87 @@
           }
         ],
         "summary": "Plan Next Week",
+        "tags": [
+          "weeks"
+        ]
+      }
+    },
+    "/api/weeks/{week}/replan": {
+      "post": {
+        "description": "Places the app's own open recurring work again, with the rule a week's opening uses:\nthe current week from tomorrow (or today, if asked), or next week once it's planned.\nOnly goal sessions and flexible recurring tasks move, in the bank or on a day still\nahead; nothing placed by hand, done or on a fixed day. Returns the week and what moved.\nSent again, nothing more moves, and the answer says so.",
+        "operationId": "replanWeek",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "week",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Week",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-time-zone",
+            "required": true,
+            "schema": {
+              "title": "X-Time-Zone",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Replanned"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "The rules don't allow this change."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "localSession": []
+          }
+        ],
+        "summary": "Replan Week",
         "tags": [
           "weeks"
         ]

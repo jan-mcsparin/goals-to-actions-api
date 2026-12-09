@@ -1,26 +1,49 @@
 """Re-planning a week on request, and its undo (spec `replan`)."""
 
 from datetime import date
+from typing import Any
 from uuid import UUID
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import Connection, text
 
 from app.config import FIXED_USER_ID
 from app.db import planner
+from app.turnover.replan import first_day
 from app.turnover.rules import catch_up
-from tests.test_open_week import WEEK, at
-from tests.test_planner import nov, planner_client, work  # noqa: F401  (fixtures)
+from app.weeks import OpenWeeks
+from tests.conftest import FixedClock
+from tests.test_goals import ZONE, create_goal, lifting
+from tests.test_open_week import NEXT_WEEK, WEEK, at, reset_markers
+from tests.test_planner import days, nov
+from tests.test_recurring_items import create as create_item
+from tests.test_recurring_items import item
 
 pytestmark = pytest.mark.usefixtures("sunday_opening")
 
 
 @pytest.fixture
-def opened(work: Connection) -> Connection:  # noqa: F811
-    """This week opened on Wednesday 18 Nov: Trash on the 18th (its Tuesday has passed),
-    Stretch on the 19th and 21st, Lifting sessions on the 20th, 21st and 22nd."""
-    catch_up(work, FIXED_USER_ID, at(nov(18), 12))
-    return work
+def planner_client(client: TestClient) -> TestClient:
+    client.headers["X-Time-Zone"] = ZONE
+    return client
+
+
+@pytest.fixture
+def opened(planner_client: TestClient, connection: Connection) -> Connection:
+    """This week opened on Wednesday 18 Nov, as in `test_planner`: Trash on the 18th (its
+    Tuesday has passed), Stretch on the 19th and 21st, Lifting sessions on the 20th, 21st
+    and 22nd."""
+    create_goal(planner_client, lifting())
+    create_item(planner_client, item(startsOn="2026-11-01"))
+    stretch = {"kind": "flexible", "times": 2, "period": "week"}
+    create_item(planner_client, item(name="Stretch", schedule=stretch, startsOn="2026-11-01"))
+    connection.execute(text("update goals set start_date = '2026-11-01'"))
+    connection.execute(text("delete from task_weeks"))
+    connection.execute(text("delete from tasks"))
+    reset_markers(connection)
+    catch_up(connection, FIXED_USER_ID, at(nov(18), 12))
+    return connection
 
 
 def task_on(connection: Connection, title: str, day: date) -> UUID:
@@ -129,3 +152,174 @@ def test_undo_puts_a_row_back_in_the_bank(opened: Connection) -> None:
 
     assert undone == 1
     assert candidates(opened, nov(19))[session] is None
+
+
+# The route, through the client: Wednesday 18 Nov, the week opened as `opened` says.
+
+
+def replan_week(
+    client: TestClient, week: date = WEEK, *, include_today: bool = False
+) -> dict[str, Any]:
+    response = client.post(
+        f"/api/weeks/{week.isoformat()}/replan", json={"includeToday": include_today}
+    )
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def moves_of(body: dict[str, Any]) -> set[tuple[str, str | None, str]]:
+    return {(move["taskId"], move["fromDay"], move["toDay"]) for move in body["moves"]}
+
+
+def set_day(
+    connection: Connection, task_id: UUID, day: date | None, *, by_hand: bool = False
+) -> None:
+    connection.execute(
+        text(
+            "update task_weeks set planned_day = :day, placed_by_hand = :by_hand"
+            " where task_id = :id"
+        ),
+        {"day": day, "by_hand": by_hand, "id": task_id},
+    )
+
+
+def test_a_week_already_as_the_rule_puts_it_needs_nothing_moved(
+    opened: Connection, planner_client: TestClient
+) -> None:
+    before = days(opened, WEEK)
+
+    body = replan_week(planner_client)
+
+    assert body["moves"] == []
+    assert body["week"]["week"] == WEEK.isoformat()
+    assert days(opened, WEEK) == before
+
+
+def test_re_planning_moves_only_the_apps_own_work_and_keeps_a_hand_move(
+    opened: Connection, planner_client: TestClient
+) -> None:
+    stretch = task_on(opened, "Stretch", nov(19))
+    set_day(opened, stretch, nov(22), by_hand=True)
+    other_stretch = task_on(opened, "Stretch", nov(21))
+    sunday_session = task_on(opened, "Lifting session", nov(22))
+
+    body = replan_week(planner_client)
+
+    assert moves_of(body) == {
+        (str(other_stretch), "2026-11-21", "2026-11-19"),
+        (str(sunday_session), "2026-11-22", "2026-11-19"),
+    }
+    placed = days(opened, WEEK)
+    assert placed["Take out the trash"] == [nov(18)]
+    assert sorted(placed["Stretch"], key=str) == [nov(19), nov(22)]
+    assert sorted(placed["Lifting session"], key=str) == [nov(19), nov(20), nov(21)]
+
+
+def test_today_changes_only_when_asked(opened: Connection, planner_client: TestClient) -> None:
+    session = task_on(opened, "Lifting session", nov(22))
+    set_day(opened, session, nov(18))
+
+    from_tomorrow = replan_week(planner_client)
+    assert session not in {move["taskId"] for move in from_tomorrow["moves"]}
+    assert task_on(opened, "Lifting session", nov(18)) == session
+
+    with_today = replan_week(planner_client, include_today=True)
+    assert (str(session), "2026-11-18") in {
+        (move["taskId"], move["fromDay"]) for move in with_today["moves"]
+    }
+
+
+def test_a_session_in_the_bank_is_placed(opened: Connection, planner_client: TestClient) -> None:
+    session = task_on(opened, "Lifting session", nov(22))
+    set_day(opened, session, None)
+
+    body = replan_week(planner_client)
+
+    assert moves_of(body) == {(str(session), None, "2026-11-22")}
+
+
+def test_nothing_missed_comes_back_and_nothing_goes_before_tomorrow(
+    opened: Connection, planner_client: TestClient
+) -> None:
+    session = task_on(opened, "Lifting session", nov(20))
+    set_day(opened, session, nov(16))
+
+    body = replan_week(planner_client)
+
+    assert all(move["toDay"] >= "2026-11-19" for move in body["moves"])
+    assert task_on(opened, "Lifting session", nov(16)) == session
+
+
+def test_next_week_once_planned_is_re_planned_whole_and_this_week_is_untouched(
+    opened: Connection, planner_client: TestClient
+) -> None:
+    response = planner_client.post(f"/api/weeks/{NEXT_WEEK.isoformat()}/open")
+    assert response.status_code == 200, response.text
+    opened.execute(
+        text(
+            "update task_weeks set planned_day = :monday from tasks where tasks.id = task_id"
+            " and tasks.title = 'Lifting session' and task_weeks.week = :week"
+        ),
+        {"monday": NEXT_WEEK, "week": NEXT_WEEK},
+    )
+    this_week = days(opened, WEEK)
+
+    body = replan_week(planner_client, NEXT_WEEK)
+
+    # All three were on Monday; the rule spreads them from the lightest start, as at opening.
+    assert len(body["moves"]) == 3
+    assert len(set(days(opened, NEXT_WEEK)["Lifting session"])) == 3
+    assert days(opened, WEEK) == this_week
+
+
+@pytest.mark.parametrize("week", [NEXT_WEEK, date(2026, 11, 30), date(2026, 11, 9)])
+def test_only_this_week_or_a_planned_next_week_can_be_re_planned(
+    opened: Connection, planner_client: TestClient, week: date
+) -> None:
+    response = planner_client.post(f"/api/weeks/{week.isoformat()}/replan", json={})
+
+    assert response.status_code == 409, response.text
+
+
+def test_on_sunday_from_tomorrow_moves_nothing(
+    opened: Connection, planner_client: TestClient, fixed_clock: FixedClock
+) -> None:
+    session = task_on(opened, "Lifting session", nov(20))
+    set_day(opened, session, nov(22))
+    fixed_clock.instant = at(nov(22), 12)
+
+    assert replan_week(planner_client)["moves"] == []
+
+
+def test_the_first_day_never_reaches_back_before_the_weeks_monday() -> None:
+    # Wrapped up on Thursday 19 Nov: the current week is the 23rd's, and today is a leftover day.
+    weeks = OpenWeeks(current=NEXT_WEEK, next_open=False)
+
+    assert first_day(weeks, NEXT_WEEK, nov(19), include_today=True) == NEXT_WEEK
+
+
+def test_re_planning_is_audited(opened: Connection, planner_client: TestClient) -> None:
+    set_day(opened, task_on(opened, "Lifting session", nov(22)), None)
+
+    replan_week(planner_client)
+
+    actions = opened.execute(
+        text("select count(*) from audit_log where action = 're-plan week'")
+    ).scalar_one()
+    assert actions > 0
+
+
+def test_sent_again_nothing_more_moves_and_the_answer_says_so(
+    opened: Connection, planner_client: TestClient
+) -> None:
+    set_day(opened, task_on(opened, "Lifting session", nov(22)), None)
+    first = replan_week(planner_client)
+    after_first = days(opened, WEEK)
+
+    second = replan_week(planner_client)
+
+    assert first["moves"] != []
+    assert second["moves"] == []
+    assert second["week"] == first["week"]
+    assert days(opened, WEEK) == after_first

@@ -362,18 +362,13 @@ def test_after_a_wrap_up_undo_puts_back_what_re_planning_moved(
     opened: Connection, planner_client: TestClient, fixed_clock: FixedClock
 ) -> None:
     wrap_up_thursday(planner_client, fixed_clock)
-    before = sorted_days(opened, NEXT_WEEK)
+    before = days(opened, NEXT_WEEK)
     body = replan_week(planner_client, NEXT_WEEK)
     assert body["moves"] != []
 
     undo(planner_client, body["moves"], NEXT_WEEK)
 
-    assert sorted_days(opened, NEXT_WEEK) == before
-
-
-def sorted_days(connection: Connection, week: date) -> dict[str, list[date | None]]:
-    """`days`, each title's days in order: tasks that share a number come in any order."""
-    return {title: sorted(found, key=str) for title, found in days(connection, week).items()}
+    assert days(opened, NEXT_WEEK) == before
 
 
 def test_re_planning_is_audited(opened: Connection, planner_client: TestClient) -> None:

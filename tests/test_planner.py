@@ -27,14 +27,16 @@ pytestmark = pytest.mark.usefixtures("sunday_opening")
 
 
 def days(connection: Connection, week: date) -> dict[str, list[date | None]]:
-    """Each title's days in `week`, by session number; `None` is the bank."""
+    """Each title's days in `week`, by session number, then by day (a carry-over shares a
+    number with that week's own task); `None` is the bank."""
     found: dict[str, list[date | None]] = {}
     for row in connection.execute(
         text(
             "select tasks.title, task_weeks.planned_day from task_weeks"
             " join tasks on tasks.id = task_weeks.task_id"
             " where task_weeks.week = :week and task_weeks.deleted_at is null"
-            " and tasks.deleted_at is null order by tasks.title, tasks.number"
+            " and tasks.deleted_at is null"
+            " order by tasks.title, tasks.number, task_weeks.planned_day nulls last"
         ),
         {"week": week},
     ):

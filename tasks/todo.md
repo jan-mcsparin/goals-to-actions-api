@@ -1,16 +1,24 @@
-# 93 + 140: The fixed-day note names the item's real day
+# 97 + 152: End-to-end tests
 
-Each task: failing test first, then the change; one commit. API: ruff, ruff format, mypy, pytest. Front end: `nvm use`, then `npm test`, `npm run lint`, `tsc`, `npm run build`. Plan: [`plan.md`](plan.md).
+Each task: failing test first, then the change; one commit. API: ruff, ruff format, mypy, pytest. Front end: `nvm use`, then `npm test`, `npm run lint`, `npm run build`, `npm run e2e`. Plan: [`plan.md`](plan.md).
 
-## Phase 1: API (`fixed-schedule`)
-- [x] Task 1: The task carries its item's schedule (`Task.fixedSchedule`, queries, tests, `openapi.json`)
-- [x] Checkpoint: four checks pass; PR opened
+## Phase 1: API (`e2e-clock`)
+- [ ] Task 1: The `E2E` switch
+- [ ] Task 2: The test moment (`X-E2E-Now`)
+- [ ] Task 3: Test users (`POST /api/e2e/users`)
+- [ ] Task 4: `bin/dbmate --e2e`, README, CLAUDE.md
+- [ ] Checkpoint 1: four checks pass; PR opened
 
-## Phase 2: Front end (`fixed-day-note`)
-- [x] Task 2: Types and the mock
-- [x] Task 3: The note names the item's days
-- [x] Checkpoint: full checks pass
+## Phase 2: Front end harness (`e2e-harness`)
+- [ ] Task 5: Playwright, the servers and TODAY-01
+- [ ] Task 6: `at` and `seed`; TIME-14, TODAY-05
+- [ ] Task 7: Offline; OFF-02, OFF-05
+- [ ] Checkpoint 2: harness proven; Jan reviews
 
-## Phase 3: Docs (`fixed-day-note-docs`)
-- [x] Task 4: Screens README, REC-14, REC-15; the live check by a Sonnet agent
-- [x] Checkpoint: three PRs open, API first to merge
+## Phase 3: First batch (`e2e-first-checks`)
+- [ ] Task 8: Today
+- [ ] Task 9: Week and later weeks
+- [ ] Task 10: Offline and time
+- [ ] Task 11: Passkey sign-in on Chromium
+- [ ] Task 12: Docs
+- [ ] Checkpoint 3: all marked, under 5 minutes, green three times

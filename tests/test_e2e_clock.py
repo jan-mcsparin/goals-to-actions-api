@@ -2,7 +2,8 @@
 These tests use the real `clock`, not the conftest's pinned one."""
 
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -75,10 +76,10 @@ def test_on_a_sunday_evening_opens_next_week(client_at: ClientAt) -> None:
 @pytest.mark.usefixtures("e2e_on")
 def test_on_without_the_header_it_is_the_real_moment(client_at: ClientAt) -> None:
     client = client_at(datetime.now(UTC))
+    today = datetime.now(ZoneInfo(ZONE)).date()
+    monday = today - timedelta(days=today.weekday())
 
-    assert read(client, "2026-12-14", None)["isCurrent"] is (
-        datetime(2026, 12, 14, tzinfo=UTC) <= datetime.now(UTC) < datetime(2026, 12, 21, tzinfo=UTC)
-    )
+    assert read(client, monday.isoformat(), None)["isCurrent"] is True
 
 
 @pytest.mark.usefixtures("e2e_on")

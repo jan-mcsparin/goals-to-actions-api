@@ -13,12 +13,12 @@ Each task: failing test first, then the change; one commit. API: ruff, ruff form
 - [x] Task 5: Playwright, the servers and TODAY-01
 - [x] Task 6: `at` and `seed`; TIME-14, TODAY-05
 - [x] Task 7: Offline; OFF-02, OFF-05
-- [ ] Checkpoint 2: harness proven; Jan reviews
+- [x] Checkpoint 2: harness proven; Jan reviews
 
 ## Phase 3: First batch (`e2e-first-checks`)
-- [ ] Task 8: Today
-- [ ] Task 9: Week and later weeks
-- [ ] Task 10: Offline and time
-- [ ] Task 11: Passkey sign-in on Chromium
-- [ ] Task 12: Docs
-- [ ] Checkpoint 3: all marked, under 5 minutes, green three times
+- [x] Task 8: Today
+- [x] Task 9: Week and later weeks
+- [x] Task 10: Offline and time
+- [x] Task 11: Passkey sign-in on Chromium
+- [x] Task 12: Docs
+- [x] Checkpoint 3: all marked, under 5 minutes, green three times

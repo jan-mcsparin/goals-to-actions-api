@@ -99,9 +99,12 @@ def place_with_leftover(
     Sunday, the groups taking the days in turn in the given order. So neither the days the
     wrap-up left nor the week after them is left empty. A group still puts at most one task
     on a day, and nothing before its start; a task whose turn finds no such day goes on the
-    lightest day that suits it, or stays in the bank."""
+    lightest day that suits it, or stays in the bank. A fixed-day item is never re-planned
+    (spec `replan`), so one here is a mistake in the caller."""
     if first_day >= week:
         return place(week, first_day, load, groups)
+    if any(group.fixed_days for group in groups):
+        raise ValueError("A fixed-day item is never re-planned onto the days a wrap-up left.")
     days = [
         first_day + timedelta(days=n) for n in range((week + timedelta(days=7) - first_day).days)
     ]
@@ -140,7 +143,7 @@ def in_turn(groups: Sequence[Group]) -> list[tuple[int, UUID]]:
 
 def suits(group: Group, day: date, taken: set[date | None]) -> bool:
     """Whether a group may have a task on a day: not before its start, and none of its
-    tasks there already. Re-planning never handles a fixed-day item."""
+    tasks there already."""
     return (group.starts_on is None or group.starts_on <= day) and day not in taken
 
 
@@ -176,10 +179,8 @@ def ahead_of_the_bank(group: Group, current: Mapping[UUID, date | None]) -> Grou
 def fits(week: date, first_day: date, group: Group, current: Mapping[UUID, date | None]) -> bool:
     """Whether every one of the group's tasks now on a day would find a day. How many find
     one depends only on the days left and the group's earlier days, never on the load, so
-    the group is placed on its own. The days a wrap-up left aren't counted: they can only
-    add room."""
-    monday_on = max(first_day, week)
-    placed = {placement.task_id for placement in place(week, monday_on, {}, [group])}
+    the group is placed on its own, the days a wrap-up left included."""
+    placed = {placement.task_id for placement in place_with_leftover(week, first_day, {}, [group])}
     return all(task_id in placed for task_id in group.task_ids if current[task_id] is not None)
 
 

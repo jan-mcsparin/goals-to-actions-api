@@ -1,10 +1,13 @@
 """The placing rule, by example (spec `planner`, "Where it puts things"). Pure code."""
 
 import random
+from dataclasses import replace
 from datetime import date, timedelta
 from uuid import UUID
 
-from app.planner import Group, Shift, place, replan
+import pytest
+
+from app.planner import Group, Shift, place, place_with_leftover, replan
 
 MON = date(2026, 11, 16)
 TUE, WED, THU, FRI, SAT, SUN = (MON + timedelta(days=n) for n in range(1, 7))
@@ -265,12 +268,38 @@ def test_replan_spreads_everything_together_over_the_leftover_days_and_the_week(
 def test_replan_after_a_wrap_up_keeps_a_groups_tasks_on_different_days() -> None:
     lifting = Group(ids(4))
 
-    moves = replan(MON, SAT, {}, [lifting], dict.fromkeys(ids(4)))
-    assert moves == [Shift(t, None, d) for t, d in zip(ids(4), [SAT, SUN], strict=False)]
+    moves = replan(MON, LEFT_SUN, {}, [lifting], dict.fromkeys(ids(4)))
 
-    after_wrap_up = replan(MON, LEFT_SUN, {}, [lifting], dict.fromkeys(ids(4)))
-    days = [move.to_day for move in after_wrap_up]
+    days = [move.to_day for move in moves]
     assert len(days) == len(set(days)) == 4
+
+
+def test_the_leftover_spread_refuses_a_fixed_day_item() -> None:
+    with pytest.raises(ValueError, match="fixed-day"):
+        place_with_leftover(MON, LEFT_SAT, {}, [Group(ids(1), fixed_days=(TUE,))])
+
+
+def test_the_leftover_spread_holds_its_rules_for_many_weeks() -> None:
+    rng = random.Random(12)
+    for _ in range(500):
+        groups = [replace(group, fixed_days=()) for group in random_groups(rng)]
+        first_day = MON - timedelta(days=rng.randint(1, 6))
+        span = [first_day + timedelta(days=n) for n in range((SUN - first_day).days + 1)]
+        load = {day: rng.randint(0, 6) for day in span}
+        placed = place_with_leftover(MON, first_day, load, groups)
+        given = {task_id for group in groups for task_id in group.task_ids}
+        assert {p.task_id for p in placed} <= given
+        assert len({p.task_id for p in placed}) == len(placed)
+        for group in groups:
+            days = [p.day for p in placed if p.task_id in group.task_ids]
+            assert all(first_day <= day <= SUN for day in days)
+            assert group.starts_on is None or all(day >= group.starts_on for day in days)
+            assert len(set(days)) == len(days)
+            assert not set(days) & set(group.earlier_days)
+            free = [d for d in span if d not in group.earlier_days]
+            free = [d for d in free if group.starts_on is None or d >= group.starts_on]
+            assert len(days) == min(len(group.task_ids), len(free))
+        assert place_with_leftover(MON, first_day, dict(load), list(groups)) == placed
 
 
 def test_replan_leaves_a_leftover_day_that_already_holds_something() -> None:

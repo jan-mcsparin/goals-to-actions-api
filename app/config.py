@@ -38,3 +38,17 @@ def local_sign_in_origin(given: str | None, app_origin: str) -> str | None:
 
 
 LOCAL_SIGN_IN_ORIGIN = local_sign_in_origin(os.environ.get("LOCAL_SIGN_IN_ORIGIN"), APP_ORIGIN)
+
+
+def e2e(given: str | None, app_origin: str) -> bool:
+    """The end-to-end tests' switch (ADR-015): on, a request may name its moment and a test may
+    make its own user. On only for `1`; refused next to an HTTPS app, so it can't be left on
+    where the app is hosted."""
+    if given != "1":
+        return False
+    if app_origin.startswith("https://"):
+        raise ValueError("E2E is for local use only: APP_ORIGIN is https")
+    return True
+
+
+E2E = e2e(os.environ.get("E2E"), APP_ORIGIN)

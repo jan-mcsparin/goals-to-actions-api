@@ -3,7 +3,7 @@
 Each task: failing test first, then the change; one commit. API: ruff, ruff format, mypy, pytest. Front end: `nvm use`, then `npm test`, `npm run lint`, `npm run build`, `npm run e2e`. Plan: [`plan.md`](plan.md).
 
 ## Phase 1: API (`e2e-clock`)
-- [ ] Task 1: The `E2E` switch
+- [x] Task 1: The `E2E` switch
 - [ ] Task 2: The test moment (`X-E2E-Now`)
 - [ ] Task 3: Test users (`POST /api/e2e/users`)
 - [ ] Task 4: `bin/dbmate --e2e`, README, CLAUDE.md

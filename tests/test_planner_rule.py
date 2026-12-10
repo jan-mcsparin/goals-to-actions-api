@@ -1,10 +1,13 @@
 """The placing rule, by example (spec `planner`, "Where it puts things"). Pure code."""
 
 import random
+from dataclasses import replace
 from datetime import date, timedelta
 from uuid import UUID
 
-from app.planner import Group, Shift, place, replan
+import pytest
+
+from app.planner import Group, Shift, place, place_with_leftover, replan
 
 MON = date(2026, 11, 16)
 TUE, WED, THU, FRI, SAT, SUN = (MON + timedelta(days=n) for n in range(1, 7))
@@ -239,3 +242,81 @@ def test_replan_gives_the_only_free_day_to_a_task_on_a_day_before_one_in_the_ban
     group = Group((a, b), earlier_days=(SAT,))
 
     assert replan(MON, SAT, {}, [group], {a: None, b: SAT}) == [Shift(b, SAT, SUN)]
+
+
+# After a wrap-up on the Thursday before (#95): the new week reaches back over Thu 12 to Sun 15.
+WRAPPED_THU = MON - timedelta(days=4)
+LEFT_FRI, LEFT_SAT, LEFT_SUN = (MON - timedelta(days=n) for n in (3, 2, 1))
+
+
+def test_replan_spreads_everything_together_over_the_leftover_days_and_the_week() -> None:
+    stretch = Group(ids(2, start=10))
+    lifting = Group(ids(3, start=20))
+    current = {
+        task_id: MON + timedelta(days=n) for n, task_id in enumerate(ids(2, 10) + ids(3, 20))
+    }
+
+    # Fri 13 to Sun 22 is ten days, so five tasks go every other day, from the lighter start
+    # (Tuesday holds one), the goal and the item taking turns.
+    moves = replan(MON, LEFT_FRI, {TUE: 1}, [stretch, lifting], current)
+    after = current | {move.task_id: move.to_day for move in moves}
+
+    assert sorted(after[t] for t in stretch.task_ids) == [LEFT_SAT, WED]
+    assert sorted(after[t] for t in lifting.task_ids) == [MON, FRI, SUN]
+
+
+def test_replan_after_a_wrap_up_keeps_a_groups_tasks_on_different_days() -> None:
+    lifting = Group(ids(4))
+
+    moves = replan(MON, LEFT_SUN, {}, [lifting], dict.fromkeys(ids(4)))
+
+    days = [move.to_day for move in moves]
+    assert len(days) == len(set(days)) == 4
+
+
+def test_the_leftover_spread_refuses_a_fixed_day_item() -> None:
+    with pytest.raises(ValueError, match="fixed-day"):
+        place_with_leftover(MON, LEFT_SAT, {}, [Group(ids(1), fixed_days=(TUE,))])
+
+
+def test_the_leftover_spread_holds_its_rules_for_many_weeks() -> None:
+    rng = random.Random(12)
+    for _ in range(500):
+        groups = [replace(group, fixed_days=()) for group in random_groups(rng)]
+        first_day = MON - timedelta(days=rng.randint(1, 6))
+        span = [first_day + timedelta(days=n) for n in range((SUN - first_day).days + 1)]
+        load = {day: rng.randint(0, 6) for day in span}
+        placed = place_with_leftover(MON, first_day, load, groups)
+        given = {task_id for group in groups for task_id in group.task_ids}
+        assert {p.task_id for p in placed} <= given
+        assert len({p.task_id for p in placed}) == len(placed)
+        for group in groups:
+            days = [p.day for p in placed if p.task_id in group.task_ids]
+            assert all(first_day <= day <= SUN for day in days)
+            assert group.starts_on is None or all(day >= group.starts_on for day in days)
+            assert len(set(days)) == len(days)
+            assert not set(days) & set(group.earlier_days)
+            free = [d for d in span if d not in group.earlier_days]
+            free = [d for d in free if group.starts_on is None or d >= group.starts_on]
+            assert len(days) == min(len(group.task_ids), len(free))
+        assert place_with_leftover(MON, first_day, dict(load), list(groups)) == placed
+
+
+def test_replan_leaves_a_leftover_day_that_already_holds_something() -> None:
+    (a,) = ids(1)
+
+    moves = replan(MON, LEFT_SAT, {LEFT_SAT: 1}, [Group((a,))], {a: None})
+
+    assert moves == [Shift(a, None, LEFT_SUN)]
+
+
+def test_replan_puts_nothing_on_a_leftover_day_before_the_group_starts() -> None:
+    (a,) = ids(1)
+
+    moves = replan(MON, LEFT_FRI, {}, [Group((a,), starts_on=MON)], {a: None})
+
+    assert moves == [Shift(a, None, MON)]
+
+
+def test_place_alone_never_reaches_before_monday() -> None:
+    assert days_of(Group(ids(3)), first_day=WRAPPED_THU) == [MON, WED, FRI]

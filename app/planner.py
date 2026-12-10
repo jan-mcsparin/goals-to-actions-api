@@ -85,9 +85,66 @@ def replan(
         counts.update(day for task_id in group.task_ids if (day := current[task_id]) is not None)
     free = [group for group in ordered if group not in stuck]
     chosen = {
-        placement.task_id: placement.day for placement in place(week, first_day, counts, free)
+        placement.task_id: placement.day
+        for placement in place_with_leftover(week, first_day, counts, free)
     }
     return [move for group in free for move in fewest_moves(group, chosen, current)]
+
+
+def place_with_leftover(
+    week: date, first_day: date, load: Mapping[date, int], groups: Sequence[Group]
+) -> list[Placement]:
+    """`place` for re-planning. When `first_day` is before Monday, on a day a wrap-up left
+    (#95), the groups' tasks are spread together, evenly, over every day from `first_day` to
+    Sunday, the groups taking the days in turn in the given order. So neither the days the
+    wrap-up left nor the week after them is left empty. A group still puts at most one task
+    on a day, and nothing before its start; a task whose turn finds no such day goes on the
+    lightest day that suits it, or stays in the bank. A fixed-day item is never re-planned
+    (spec `replan`), so one here is a mistake in the caller."""
+    if first_day >= week:
+        return place(week, first_day, load, groups)
+    if any(group.fixed_days for group in groups):
+        raise ValueError("A fixed-day item is never re-planned onto the days a wrap-up left.")
+    days = [
+        first_day + timedelta(days=n) for n in range((week + timedelta(days=7) - first_day).days)
+    ]
+    counts = {day: load.get(day, 0) for day in days}
+    taken = [set(group.earlier_days) for group in groups]
+    waiting = in_turn(groups)
+    placed: list[Placement] = []
+
+    def put(index: int, task_id: UUID, day: date) -> None:
+        placed.append(Placement(task_id, day))
+        taken[index].add(day)
+        counts[day] += 1
+
+    for day in spread(len(waiting), days, dict(counts)) if waiting else []:
+        turn = next((turn for turn in waiting if suits(groups[turn[0]], day, taken[turn[0]])), None)
+        if turn is not None:
+            waiting.remove(turn)
+            put(*turn, day)
+    for index, task_id in waiting:
+        free = [day for day in days if suits(groups[index], day, taken[index])]
+        if free:
+            put(index, task_id, min(free, key=lambda day: (counts[day], day)))
+    return placed
+
+
+def in_turn(groups: Sequence[Group]) -> list[tuple[int, UUID]]:
+    """Every group's tasks, one from each group in turn: the first of each, then the second."""
+    rounds = max((len(group.task_ids) for group in groups), default=0)
+    return [
+        (index, group.task_ids[n])
+        for n in range(rounds)
+        for index, group in enumerate(groups)
+        if n < len(group.task_ids)
+    ]
+
+
+def suits(group: Group, day: date, taken: set[date | None]) -> bool:
+    """Whether a group may have a task on a day: not before its start, and none of its
+    tasks there already."""
+    return (group.starts_on is None or group.starts_on <= day) and day not in taken
 
 
 def fewest_moves(
@@ -122,8 +179,8 @@ def ahead_of_the_bank(group: Group, current: Mapping[UUID, date | None]) -> Grou
 def fits(week: date, first_day: date, group: Group, current: Mapping[UUID, date | None]) -> bool:
     """Whether every one of the group's tasks now on a day would find a day. How many find
     one depends only on the days left and the group's earlier days, never on the load, so
-    the group is placed on its own."""
-    placed = {placement.task_id for placement in place(week, first_day, {}, [group])}
+    the group is placed on its own, the days a wrap-up left included."""
+    placed = {placement.task_id for placement in place_with_leftover(week, first_day, {}, [group])}
     return all(task_id in placed for task_id in group.task_ids if current[task_id] is not None)
 
 
@@ -169,7 +226,8 @@ def place_new_work(
     connection: Connection, user_id: UUID, task_ids: list[UUID], first_day: date
 ) -> None:
     """Places the recurring tasks a week's opening, or a change, has just made, from
-    `first_day` on. Anything else it's handed (a task added by hand) stays in the bank."""
+    `first_day` on, never before the week's Monday: the days a wrap-up left get no new
+    recurring work. Anything else it's handed (a task added by hand) stays in the bank."""
     if not task_ids:
         return
     queries = planner.Querier(connection)
@@ -183,7 +241,8 @@ def place_new_work(
             if row.task_id not in new_ids
         ]
         load = Counter(row.planned_day for row in others if row.planned_day is not None)
-        for placement in place(week, first_day, load, groups_of(new, others, week)):
+        start = max(first_day, week)
+        for placement in place(week, start, load, groups_of(new, others, week)):
             queries.place_generated_task(
                 planner.PlaceGeneratedTaskParams(
                     day=placement.day,

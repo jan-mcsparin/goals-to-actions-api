@@ -113,3 +113,7 @@ From the design review (brief `design-review-round-1.md`, table F, C1). A goal a
 ## Changed by #76 (2026-12-07)
 
 Spec [`plan-next-week`](plan-next-week.md). Nothing in the planner changed. A week opened early by `planNextWeek` is placed from its Monday, as Sunday's opening was, and the planner never places on the days a wrap-up left before the current week's Monday (`place` keeps to the row's own week).
+
+## Changed by #95 (2026-12-09)
+
+Spec [`replan`](replan.md), As built. `place` is unchanged and keeps to Monday to Sunday. Re-planning after a mid-week wrap-up goes through `place_with_leftover`, which spreads all the goals' and items' tasks together, evenly, over the leftover days and the week, taking turns. `place_new_work` starts at the week's Monday, so new recurring work still never lands on a leftover day.

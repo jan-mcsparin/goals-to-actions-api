@@ -11,7 +11,7 @@ References: [`planner`](planner.md) (`place`, `place_new_work`, the order), [`pl
 ## What changes
 
 1. **`POST /weeks/{week}/replan` (`replanWeek`)**, body `{ includeToday: boolean }`. It works on:
-   - **the current week**, from tomorrow, or from today with `includeToday`. Never before the week's Monday: the leftover days after a mid-week wrap-up stay off limits, as `place` already keeps them. On Sunday without `includeToday`, there are no days, so nothing moves.
+   - **the current week**, from tomorrow, or from today with `includeToday`. Never before the week's first day: Monday, or after a mid-week wrap-up the first of the days it left, which re-plan may use (#95). On Sunday without `includeToday`, there are no days, so nothing moves.
    - **next week once it's open**, all of it from its Monday (`includeToday` is ignored).
    - Any other week, or next week before it opens: 409.
 
@@ -64,7 +64,7 @@ uv run python -m app.openapi
 - One that can't find a day keeps its day; nothing goes to the bank.
 - Re-plan twice in a row: the second answer has no moves. The same goes for a week where nothing needs to move.
 - Next week, open since Tuesday: its whole week re-plans, and this week is unchanged. Next week before it opens, the week after it and a past week are each a 409.
-- After a Thursday wrap-up, nothing lands on the leftover days.
+- After a Thursday wrap-up, re-planning the new week spreads its sessions and flexible tasks together over the leftover days and the week, from tomorrow or from today with `includeToday` (#95); the week's counts read the same, and undo puts back what moved. New recurring work arriving still lands from Monday.
 - Undo puts every row back. A row moved by hand, or ticked, since the re-plan stays. A second undo changes nothing.
 - `replanWeek` and `undoReplan` go in `test_repeats.py` and `test_user_lock.py`; audit rows for both.
 
@@ -77,7 +77,7 @@ uv run python -m app.openapi
 
 ## Boundaries
 
-- **Always:** keep `place` the only placement rule; write only rows that aren't placed by hand and have no outcome; leave the days before the first day alone.
+- **Always:** keep `place` the only placement rule, apart from the spread over the days a wrap-up left (`place_with_leftover`, #95); write only rows that aren't placed by hand and have no outcome; leave the days before the first day alone.
 - **Ask first:** any new column or table; placing anything that isn't recurring work; a change to `place` itself.
 - **Never:** re-plan without a request; move a hand placement; write to today unless `includeToday` asks.
 
@@ -96,4 +96,4 @@ uv run python -m app.openapi
 - **Decision 4, made safe.** A group in which a task on a day finds no day keeps *all* its days (not just that task's), and counts on them for the groups after. Moving the rest could otherwise put two of a goal's sessions on one day. A group's tasks on days are placed ahead of its bank tasks, so when days run short, a bank task is the one left out.
 - **The code** is `replan`, `fits` and `fewest_moves` in `app/planner.py` (pure; its result is a `Shift`, apart from the API's `Move`), and `replan_week`, `first_day` and `undo_replan` in a new `app/turnover/replan.py`. The routes sit beside `planNextWeek` in `app/turnover/routes.py`. The queries are `ListReplanCandidates`, `MoveGeneratedTask` and `UndoGeneratedMoves` in `db/queries/planner.sql`. Undo is one statement over all the moves: arrays of task, from and to days, and a `to_bank` flag for each, since the generated params take no null in a date array.
 - **Repeats.** Sent twice, `replanWeek` changes no data, but its second answer has no moves, so it's in `SAYS_WHAT_IT_DID` in `tests/test_repeats.py` rather than `CASES`, with its own test in `tests/test_replan.py`. `test_other_user.py` runs it too. `undoReplan` is an ordinary case.
-
+- **The leftover days (#95, 2026-12-09).** After a mid-week wrap-up, re-planning the current week may use the days the wrap-up left, so an early wrap-up never leaves days with nothing planned (Jan, chosen over reopening a wrapped-up week). `first_day` starts at `leftover_from` rather than Monday. `place_with_leftover` then spreads every candidate together, evenly, over all the days from the first to Sunday (`spread` over the lot), the goals and items taking the chosen days in turn in the planner's order; one a day from each, nothing before a group's start, and a task whose turn finds no such day takes the lightest day that suits it. Jan chose this on 2026-12-09 after two tries: spreading each goal on its own left the leftover days empty, and giving each leftover day one task first (check LATER-26, a Wednesday wrap-up) left the week after them empty. `place` itself still keeps to Monday to Sunday; `fits` uses `place_with_leftover` too, so the two agree on what fits. A fixed-day item is never a candidate, and `place_with_leftover` refuses one. After a wrap-up on Sunday night, that Sunday is the only leftover day: re-plan with `includeToday` may put a task on it, as on any leftover day. New recurring work never lands on a leftover day.

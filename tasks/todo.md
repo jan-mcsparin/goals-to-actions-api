@@ -5,7 +5,7 @@ Each task: failing test first, then the change; one commit. API: ruff, ruff form
 ## Phase 1: API (`e2e-clock`)
 - [x] Task 1: The `E2E` switch
 - [x] Task 2: The test moment (`X-E2E-Now`)
-- [ ] Task 3: Test users (`POST /api/e2e/users`)
+- [x] Task 3: Test users (`POST /api/e2e/users`)
 - [ ] Task 4: `bin/dbmate --e2e`, README, CLAUDE.md
 - [ ] Checkpoint 1: four checks pass; PR opened
 

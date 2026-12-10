@@ -73,6 +73,14 @@ The front end's #31 follows it.
 
 Order: #70 (no spec) → 18 → 19 → 20, each followed by its front-end piece (#119 after 18, #112 after 19, #118 after 20). 21 is followed by the front end's #115, and 22 by #121. 23 (re-planning, #77) is followed by #123.
 
+**End-to-end tests** ([ADR-015](../../docs/adr/0015-scripted-end-to-end-checks.md), added 2026-12-09). An addition to slices 1, 11 and 12; no schema change.
+
+| # | Module id | Issue | Covers | Depends on |
+| --- | --- | --- | --- | --- |
+| 25 | [`e2e-clock`](e2e-clock.md) | #97 | `E2E=1`: a test moment per request (`X-E2E-Now`), test users made at that moment, the `gta_e2e` database. Off, nothing changes. | 1, 11, 12 |
+
+Followed by the front end's #152.
+
 **Where the front end joins in** (shared decision 12):
 
 | After slice | In the front end |

@@ -1,131 +1,130 @@
-# Plan: the fixed-day note names the item's real day (API #93 + front end #140)
+# Plan: end-to-end tests (API #97 + front end #152)
 
-Specs: [`specs/fixed-schedule.md`](../specs/fixed-schedule.md) and [`../web-frontend/specs/140-fixed-day-note.md`](../../web-frontend/specs/140-fixed-day-note.md), both approved 2026-12-09 with every decision as recommended. One plan for both repos, as for #75 and #77.
+Specs: [`specs/e2e-clock.md`](../specs/e2e-clock.md) and [`../web-frontend/specs/152-e2e-harness.md`](../../web-frontend/specs/152-e2e-harness.md), both approved 2026-12-09 with every decision as recommended. Why: [ADR-015](../../docs/adr/0015-scripted-end-to-end-checks.md). One plan for both repos, as for #93 and #140.
 
 ## Overview
 
-The API adds `Task.fixedSchedule`, the item's weekly or monthly schedule, set exactly when `fixedDay` is true. The front end's `fixedDayNote` reads it instead of guessing from `plannedDay`. A monthly item's task then says "it stays on the 1st" or "on the last day", and a weekly one names its weekdays wherever the task sits. The docs follow.
+The API gets an `E2E=1` switch: with it on, a request names its moment in `X-E2E-Now`, and `POST /api/e2e/users` makes a user and a one-time code at that moment. The front end gets Playwright: `npm run e2e` builds the app, starts its own API and preview on their own ports and database, and runs tests in WebKit at iPhone size, each with a fresh user signed in through the real local route. Three tests prove the harness before checks are ported in batches.
 
 ## Architecture decisions
 
-- **The field reuses the schedule models** (`WeeklySchedule | MonthlySchedule`), so the front end reads it with `repeatText`'s helpers (API decision 1).
-- **No migration and no new route.** Four row queries add `item_weekdays` and `item_day_of_month`, `ListSteps` adds typed nulls, and `Task.from_row` builds the schedule next to `is_fixed_day`.
-- **Optional with an empty default,** so a week kept on the phone, or a queued response, still reads. The front end falls back to "its usual day".
-- **The note names the days after a move too**, and an every-day item reads "it stays every day" (front-end decisions 1 and 2).
+- **The moment is per request, not stored,** so parallel tests sit on different dates and nothing on the server has to be reset.
+- **`clock` reads the `Request`,** not a `Header()` parameter, and `/api/e2e/users` is `include_in_schema=False`: `openapi.json` doesn't change, and the generated types don't either.
+- **The e2e router sits beside the sign-in router** (no session), under the usual origin check. Off, it's a 404 like local sign-in.
+- **`gta_e2e` lives in the existing Postgres container,** re-made at the start of every run. Nothing touches `gta_dev` or `gta_test`.
+- **The tests run the built app under `vite preview`** (5174), which proxies `/api` like `dev` (`preview.proxy` defaults to `server.proxy`), to an API on 8001 started with `E2E=1`, `DATABASE_URL` on `gta_e2e`, `APP_ORIGIN` and `LOCAL_SIGN_IN_ORIGIN` both `http://localhost:5174`. Playwright's `webServer` starts and stops both, with `reuseExistingServer: false`.
+- **`at(moment)` sets `page.clock` and the header to the same fixed moment.** Time doesn't run between steps on its own, so the phone and the server never disagree.
 
 ## Task list
 
-### Phase 1: API (branch `fixed-schedule`, PR closes #93)
+### Phase 1: API (branch `e2e-clock`, PR closes #97)
 
-#### Task 1: The task carries its item's schedule
+#### Task 1: The `E2E` switch
 
-**Description:**
-- In `db/queries/tasks.sql`, add `item_weekdays` and `item_day_of_month` to `GetTaskView`, `ListWeekTasks`, `ListUpcoming` and `ListDatedTasks`, and typed nulls to `ListSteps`. Then run `sqlc generate`.
-- In `app/tasks/models.py`, add `fixed_schedule: WeeklySchedule | MonthlySchedule | None = None` with a description. Add `fixed_schedule_of(row)` beside `is_fixed_day`, built only for a fixed-day task, using `WEEKDAYS` from `recurring_items/models.py`.
-- Regenerate `openapi.json`.
+- `app/config.py`: `e2e(given, app_origin) -> bool`, on only for `"1"`, a `ValueError` with an https `APP_ORIGIN`; `E2E = e2e(...)`. Same shape as `local_sign_in_origin`.
 
-**Acceptance criteria:**
-- [ ] A weekly item on Monday and Thursday: both its tasks read `{"kind": "weekly", "weekdays": ["monday", "thursday"]}` on the week read
-- [ ] A monthly item on the 31st reads `dayOfMonth: 31`, and one on the 1st reads `dayOfMonth: 1`
-- [ ] A Monday item added on the pinned Wednesday: its task is on today and still carries Monday
-- [ ] Empty for a flexible item's task, a goal session, a task added by hand, a carried-over fixed-day task, a step and an upcoming task
-- [ ] `updateTask`'s answer carries it too
-- [ ] `openapi.json` lists `fixedSchedule` as optional on `Task`
+**Acceptance:** on for `1`; off for unset, `0`, `true`, empty; refused with `https://…`.
+**Verify:** `uv run pytest tests/test_e2e_switch.py`.
 
-**Verification:**
-- [ ] `uv run pytest tests/test_week_read.py tests/test_item_tasks.py tests/test_contract.py`
-- [ ] All four checks: ruff, ruff format, mypy, pytest
+#### Task 2: The test moment
 
-**Dependencies:** None
+- `app/time_zone.py`: `clock(request: Request)` returns the `X-E2E-Now` moment in UTC when `config.E2E` is on and the header is there; the real moment otherwise. An unparsable value, or one without an offset, is a 422 shaped like the time-zone one (`loc: ("header", "x-e2e-now")`).
+- Tests that override `clock` keep working (the override replaces the function whatever its parameters).
 
-**Files likely touched:** `db/queries/tasks.sql`, `app/db/tasks.py` (generated), `app/tasks/models.py`, `tests/test_item_tasks.py` (or a new `tests/test_fixed_schedule.py`), `openapi.json`, `specs/fixed-schedule.md` (As built, if anything changes)
+**Acceptance:**
+- [ ] On: a Sunday 18:30 moment in the header makes the week read open next week for a user whose setting is Sunday evening; a Wednesday moment reads that Wednesday as today
+- [ ] On, no header: the real moment
+- [ ] On, `X-E2E-Now: tomorrow` or a moment without an offset: 422
+- [ ] Off: the same header, valid or not, changes nothing
+- [ ] `openapi.json` unchanged (`uv run python -m app.openapi` gives no diff)
 
-**Estimated scope:** M
+**Verify:** `uv run pytest tests/test_e2e_clock.py tests/test_contract.py`.
+**Note:** these tests need the real `clock`, not the conftest's pinned one, so they build their own client without the override.
 
-### Checkpoint: API
-- [ ] The four checks pass, and the PR is open
+#### Task 3: Test users
 
-### Phase 2: Front end (branch `fixed-day-note`, PR closes #140)
+- `app/e2e/routes.py` (new): `POST /e2e/users`, body `{ name }` with `add-user`'s rule (`NAME`, not id-shaped, longest length, `NoNul`); answers `{ code }` (201). 404 with the switch off, before anything else; 409 for a name taken. Uses `add_user(database, name, moment)` with `moment` from `clock`. `include_in_schema=False`.
+- `app/main.py`: `api.include_router(e2e_router)` beside the sign-in router.
 
-#### Task 2: Types and the mock
+**Acceptance:**
+- [ ] On: makes the user; its code, spent at `POST /api/sign-in/local` with the same moment plus 5 minutes, signs in and `GET /api/settings` answers 200
+- [ ] The same code at plus 11 minutes doesn't sign in
+- [ ] A taken name: 409; a bad name: 422
+- [ ] Off: 404, and no user is made
+- [ ] A write from another origin: 403 (the usual check)
+- [ ] Not in `openapi.json`; `tests/test_signed_out.py` still passes
 
-**Description:**
-- Run `npm run api:types`.
-- In `api/client.ts`, `taskOut` sets `fixedSchedule` from the item's schedule when the task is fixed-day, and null otherwise.
-- Any `Task` literal tsc flags (mock data, test fixtures) gets `fixedSchedule`.
+**Verify:** `uv run pytest tests/test_e2e_users.py tests/test_signed_out.py tests/test_contract.py`.
 
-**Acceptance criteria:**
-- [ ] `openapi.ts` has `fixedSchedule` on `Task`, generated
-- [ ] The mock's fixed-day tasks carry their item's schedule; others carry null
-- [ ] tsc is clean
+#### Task 4: The e2e database and how to run it
 
-**Verification:** `npx tsc -b`; `npm test -- src/api`
+- `bin/dbmate`: `--e2e` runs against `gta_e2e`, as `--test` does for `gta_test`.
+- `README.md`: a short "For the end-to-end tests" section: the database, the env the front end's harness starts the API with, and that `E2E` is never set hosted. `CLAUDE.md`: `E2E` in `config.py`'s line, `e2e/` in the structure, `--e2e` on `bin/dbmate`.
 
-**Dependencies:** Task 1
+**Acceptance:** `bin/dbmate --e2e drop && bin/dbmate --e2e up` makes a migrated `gta_e2e`; the API starts against it with the env above and `curl` to `/api/health` answers.
+**Verify:** run those by hand; the four checks.
 
-**Files likely touched:** `src/api/openapi.ts`, `src/api/client.ts`, `src/api/client.test.ts`, `src/api/mockData.ts`
+#### Checkpoint 1
 
-**Estimated scope:** S
+- [ ] Ruff, ruff format, mypy, pytest pass; `openapi.json` unchanged; PR opened (closes #97). Jan merges before Phase 2 needs it running; Phase 2 can start on the branch.
 
-#### Task 3: The note names the item's days
+### Phase 2: Front end harness (branch `e2e-harness`, PR part of #152)
 
-**Description:** `fixedDayNote(task)` in `domain/taskSheet.ts` reads `task.fixedSchedule`:
-- weekly: "Thursdays", "Mondays and Thursdays", "Mondays, Wednesdays and Fridays", and all seven as "it stays every day";
-- monthly: "the 1st", or "the last day" for the 31st;
-- missing: "its usual day".
+#### Task 5: Playwright, the servers and a first test
 
-The `plannedDay` guess and the moved-by-hand branch go. The plural list and the ordinal come from `domain/recurring.ts`: export what's needed next to `repeatText`, with no second copy.
+- Add `@playwright/test` (newest) as a dev dependency; `npx playwright install webkit chromium`.
+- `e2e/playwright.config.ts`: `testDir: 'e2e'`; projects `webkit-iphone` (`devices['iPhone 15']`, `timezoneId: 'America/Denver'`) and `chromium` (only `sign-in.spec.ts`); `webServer` for the API (`cd ../api && E2E=1 … uv run uvicorn app.main:app --port 8001`) and the app (`vite build && vite preview --port 5174 --strictPort`, `API_URL=http://localhost:8001`); `reuseExistingServer: false`; `retries: 0`; `trace: 'retain-on-failure'`; `fullyParallel: true`.
+- `e2e/setup/global.ts`: `bin/dbmate --e2e drop`, `up`.
+- `e2e/fixtures.ts`: `user` (`POST /api/e2e/users`, name `e2e-<worker>-<n>`) and `signedIn` (`page.request.post('/api/sign-in/local')`, cookies shared with the page).
+- `package.json`: `"e2e": "playwright test -c e2e/playwright.config.ts"`. A `tsconfig` project for `e2e/`; oxlint covers it; Vitest's `include` already leaves it out.
+- `e2e/today.spec.ts`: TODAY-01, an empty Today for a fresh user.
 
-**Acceptance criteria:**
-- [ ] `taskSheet.test.ts` covers one, two, three and seven weekdays, the 1st, the 31st and a missing field, and the same days after a move by hand
-- [ ] The sheet test in `Day.test.tsx` opens a monthly item's task and finds "Moves this week only; it stays on the 1st."
-- [ ] Today and Week still show the right note for a weekly item
+**Acceptance:** `npm run e2e` is green, starts and stops both servers, leaves 5173 and 8000 alone, and fails clearly if Postgres is down or a port is taken.
+**Verify:** `npm run e2e`; `npm test`, `npm run lint`, `npm run build`.
+**Dependencies:** Tasks 1–4 (on the API branch is enough).
 
-**Verification:** `npm test`, `npm run lint`, `npx tsc -b`, `npm run build` (after `nvm use`)
+#### Task 6: `at` and `seed`
 
-**Dependencies:** Task 2
+- `at(moment)`: `page.clock.setFixedTime` (or `install` before the first `goto`) and `context.setExtraHTTPHeaders({ 'X-E2E-Now': … })`, the moment taken as local to `America/Denver`.
+- `e2e/seed.ts`: `aspiration`, `goal`, `item`, `task`, through `page.request` with ids made in the test and the types from `src/api/openapi.ts`.
+- Tests: TIME-14 (Today follows the date: Monday, then Tuesday) and TODAY-05 (check off and undo, on a seeded task).
 
-**Files likely touched:** `src/domain/taskSheet.ts`, `src/domain/taskSheet.test.ts`, `src/domain/recurring.ts`, `src/domain/recurring.test.ts`, `src/screens/Day.test.tsx`
+**Acceptance:** both pass on any real day; the seeded data shows without a reload trick.
+**Verify:** `npm run e2e`, twice in a row and with `--repeat-each 5`.
 
-**Estimated scope:** M
+#### Task 7: Offline
 
-### Checkpoint: Front end
-- [ ] The full checks pass, and spec 140 gets an As built section if anything changed
+- OFF-02 and OFF-05: check off with `context.setOffline(true)`, the row shows done; back online, the change reaches the API (read it back through `page.request`).
+- Settles decision 4: if WebKit's service worker misbehaves offline, the offline tests run on Chromium and the spec says so.
 
-### Phase 3: Docs and the live check (parent repo, branch `fixed-day-note-docs`, "Part of" both issues)
+**Acceptance:** green on `--repeat-each 5`.
 
-#### Task 4: Docs and checks
+#### Checkpoint 2: the harness is proven
 
-**Description:**
-- `docs/screens/README.md`, the task sheet: the note's examples, with a monthly one ("it stays on the 1st").
-- `docs/checks/04-recurring.md`:
-  - REC-14 expects the item's weekday.
-  - A new check, REC-15, opens the task of a monthly item on the last day and expects "it stays on the last day".
-- Both specs' status lines move to built, with both spec indexes.
+- [ ] The three kinds of test (plain, dated, offline) are green and stable; a run takes well under a minute.
+- [ ] Unit tests, lint, build pass. PR opened ("Part of #152"); Jan reviews before porting starts.
 
-**Acceptance criteria:**
-- [ ] The screens README and REC-14 match the new note, and REC-15 is added
-- [ ] A Sonnet agent runs REC-14 and REC-15 in the browser on the real API with a fresh user, and both pass
+### Phase 3: Port the first batch (branch `e2e-first-checks`, PR closes #152)
 
-**Verification:** the agent's report
+Each task: write the tests from the checks' Do and Expect, mark each check **Scripted:** `e2e/<file>` › "<test name>" in `../docs/checks/` (a docs PR alongside), run with `--repeat-each 3`.
 
-**Dependencies:** Tasks 1 and 3, both running locally
+- **Task 8: Today:** TODAY-02, 10, 11, 12, 13a, 13b, 15.
+- **Task 9: Week and later weeks:** WEEK-03, 05, 07; LATER-18, 20, 23, 24, 25.
+- **Task 10: Offline and time:** OFF-01, 06; TIME-05, 07.
+- **Task 11: Passkey sign-in on Chromium:** SIGN-03, 05 with a CDP virtual authenticator.
+- **Task 12: Docs:** `docs/checks/README.md` (what **Scripted:** means, `npm run e2e`), this repo's README (Test section), `CLAUDE.md` (`e2e/` in the structure).
 
-**Files likely touched:** `docs/screens/README.md`, `docs/checks/04-recurring.md`, both specs, both spec READMEs
+#### Checkpoint 3
 
-**Estimated scope:** S
+- [ ] Every listed check scripted and marked; the whole run under 5 minutes; green three times in a row.
+- [ ] Unit tests, lint, build pass; front-end and docs PRs opened.
 
-### Checkpoint: Complete
-- [ ] All acceptance criteria are met, and three PRs are open, with the API's merged first
+## Risks
 
-## Risks and mitigations
-
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| `ListSteps` drifts from the other row types and breaks the `TaskRow` union | Med | Typed nulls in `ListSteps`; mypy catches a missing attribute |
-| A week kept from before has no `fixedSchedule` | Low | The field is optional, and the note falls back to "its usual day" |
-| The mock's `fixedDay` ignores carry-over, unlike the API | Low | Leave it, and set `fixedSchedule` from the same `isFixedDayTask` so the two agree within the mock |
-
-## Open questions
-
-None.
+| Risk | Mitigation |
+| --- | --- |
+| A moment's zone confusion (header in UTC, page in Denver) | `at` takes one local time and derives both; a test pins Sunday 23:30 and Monday 00:30 |
+| WebKit offline or service-worker quirks | Found in Task 7, before porting; fall back to Chromium for those tests only |
+| Building on every run is slow | `vite build` is seconds; if not, skip it when `dist/` is newer than `src/` |
+| A test relies on another's data | Fresh user per test, `fullyParallel`, `--repeat-each` in each task |
+| The `E2E` switch left on somewhere | Refused with an https origin; never in any hosted config; tested both ways |

@@ -10,9 +10,9 @@ Each task: failing test first, then the change; one commit. API: ruff, ruff form
 - [x] Checkpoint 1: four checks pass; PR opened
 
 ## Phase 2: Front end harness (`e2e-harness`)
-- [ ] Task 5: Playwright, the servers and TODAY-01
-- [ ] Task 6: `at` and `seed`; TIME-14, TODAY-05
-- [ ] Task 7: Offline; OFF-02, OFF-05
+- [x] Task 5: Playwright, the servers and TODAY-01
+- [x] Task 6: `at` and `seed`; TIME-14, TODAY-05
+- [x] Task 7: Offline; OFF-02, OFF-05
 - [ ] Checkpoint 2: harness proven; Jan reviews
 
 ## Phase 3: First batch (`e2e-first-checks`)

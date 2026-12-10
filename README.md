@@ -106,11 +106,24 @@ bin/dbmate up                  # apply pending migrations; rewrites db/schema.sq
 bin/dbmate rollback            # undo the latest migration
 bin/dbmate status              # what's applied
 bin/dbmate --test up           # the same, against the test database (schema.sql untouched)
+bin/dbmate --e2e up            # the same, against the end-to-end tests' database
 sqlc generate                  # regenerate app/db/ from db/migrations/ and db/queries/
 sqlc diff                      # fails if app/db/ is out of date
 ```
 
 `bin/dbmate` runs dbmate in its container on the compose network, then dumps `db/schema.sql` with the Postgres container's own `pg_dump`. Commit `db/schema.sql` and `app/db/` with the change that produced them.
+
+## For the end-to-end tests
+
+The front end's Playwright tests ([ADR-015](../docs/adr/0015-scripted-end-to-end-checks.md)) start their own API; `npm run e2e` does all of this. They re-make `gta_e2e` (`bin/dbmate --e2e drop`, then `up`) and run:
+
+```bash
+E2E=1 DATABASE_URL=postgresql+psycopg://gta:gta@localhost:5432/gta_e2e \
+  APP_ORIGIN=http://localhost:5174 LOCAL_SIGN_IN_ORIGIN=http://localhost:5174 \
+  uv run uvicorn app.main:app --port 8001
+```
+
+With `E2E=1`, a request may name its moment in `X-E2E-Now` (`2026-12-13T18:30:00-07:00`), and `POST /api/e2e/users` with `{"name": ...}` makes a user and returns its first code, made at that moment; the test signs in with it through `/api/sign-in/local`. Neither is in `openapi.json`. Off, the header is ignored and the route is a 404. The API won't start with `E2E=1` and an https `APP_ORIGIN`: it is never set hosted.
 
 ## Check
 

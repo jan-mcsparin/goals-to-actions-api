@@ -1,19 +1,45 @@
 """The phone sends its time zone name with every request, and "today" is worked out from it
 here on the server (shared decision 9). The moment itself comes from `clock`, which tests
-replace so no test reads the real date."""
+replace so no test reads the real date, and which the end-to-end tests set per request."""
 
 from datetime import UTC, datetime
 from functools import cache
 from typing import Annotated
 from zoneinfo import ZoneInfo, available_timezones
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 from fastapi.exceptions import RequestValidationError
 
+from app import config
 
-def clock() -> datetime:
-    """The real moment, in UTC. The one thing tests override."""
+
+def clock(request: Request) -> datetime:
+    """The moment, in UTC. The one thing tests override. With `E2E` on, the moment a request
+    names in `X-E2E-Now` (ADR-015); read from the request, not a `Header()`, so it stays out
+    of the schema."""
+    given = request.headers.get("x-e2e-now")
+    if config.E2E and given is not None:
+        return named_moment(given)
     return datetime.now(UTC)
+
+
+def named_moment(given: str) -> datetime:
+    try:
+        moment = datetime.fromisoformat(given)
+    except ValueError:
+        moment = None
+    if moment is None or moment.tzinfo is None:
+        raise RequestValidationError(
+            [
+                {
+                    "type": "e2e_now",
+                    "loc": ("header", "x-e2e-now"),
+                    "msg": "Must be a moment with an offset, such as 2026-12-13T18:30:00-07:00.",
+                    "input": given,
+                }
+            ]
+        )
+    return moment.astimezone(UTC)
 
 
 @cache

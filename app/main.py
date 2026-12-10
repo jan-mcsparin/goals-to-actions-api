@@ -7,6 +7,7 @@ from pydantic.alias_generators import to_camel
 
 from app.aspirations.routes import router as aspirations_router
 from app.config import APP_NAME
+from app.e2e.routes import router as e2e_router
 from app.errors import NotAllowed, NotFound
 from app.goals.routes import router as goals_router
 from app.milestones.routes import router as milestones_router
@@ -44,6 +45,8 @@ def health() -> Health:
 
 # Open without a session: they're how one starts.
 api.include_router(sign_in_router)
+# For the end-to-end tests only; a 404 unless E2E is on (ADR-015).
+api.include_router(e2e_router)
 
 
 # Every route below answers 401 without a session (ADR-012). Listed here as well as asked for

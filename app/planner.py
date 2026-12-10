@@ -95,38 +95,53 @@ def place_with_leftover(
     week: date, first_day: date, load: Mapping[date, int], groups: Sequence[Group]
 ) -> list[Placement]:
     """`place` for re-planning. When `first_day` is before Monday, on a day a wrap-up left
-    (#95), each of those days holding nothing first gets one task, the groups taking them in
-    turn in the given order, so an early wrap-up leaves no empty days. The rest are placed
-    from Monday as usual."""
-    counts = Counter(load)
-    rest = [group for group in groups if group.task_ids]
-    early: list[Placement] = []
-    turn = 0
-    for n in range(max(0, (week - first_day).days)):
-        day = first_day + timedelta(days=n)
-        if counts[day] or not rest:
-            continue
-        for k in range(len(rest)):
-            i = (turn + k) % len(rest)
-            if can_take(rest[i], day):
-                early.append(Placement(rest[i].task_ids[0], day))
-                rest[i] = replace(rest[i], task_ids=rest[i].task_ids[1:])
-                counts[day] += 1
-                turn = i + 1
-                break
-    rest = [group for group in rest if group.task_ids]
-    return early + place(week, max(first_day, week), counts, rest)
+    (#95), the groups' tasks are spread together, evenly, over every day from `first_day` to
+    Sunday, the groups taking the days in turn in the given order. So neither the days the
+    wrap-up left nor the week after them is left empty. A group still puts at most one task
+    on a day, and nothing before its start; a task whose turn finds no such day goes on the
+    lightest day that suits it, or stays in the bank."""
+    if first_day >= week:
+        return place(week, first_day, load, groups)
+    days = [
+        first_day + timedelta(days=n) for n in range((week + timedelta(days=7) - first_day).days)
+    ]
+    counts = {day: load.get(day, 0) for day in days}
+    taken = [set(group.earlier_days) for group in groups]
+    waiting = in_turn(groups)
+    placed: list[Placement] = []
+
+    def put(index: int, task_id: UUID, day: date) -> None:
+        placed.append(Placement(task_id, day))
+        taken[index].add(day)
+        counts[day] += 1
+
+    for day in spread(len(waiting), days, dict(counts)) if waiting else []:
+        turn = next((turn for turn in waiting if suits(groups[turn[0]], day, taken[turn[0]])), None)
+        if turn is not None:
+            waiting.remove(turn)
+            put(*turn, day)
+    for index, task_id in waiting:
+        free = [day for day in days if suits(groups[index], day, taken[index])]
+        if free:
+            put(index, task_id, min(free, key=lambda day: (counts[day], day)))
+    return placed
 
 
-def can_take(group: Group, day: date) -> bool:
-    """Whether a group has a task left for a day a wrap-up left: not a fixed-day item, not
-    before its start, and none of its tasks there already."""
-    return (
-        bool(group.task_ids)
-        and not group.fixed_days
-        and (group.starts_on is None or group.starts_on <= day)
-        and day not in group.earlier_days
-    )
+def in_turn(groups: Sequence[Group]) -> list[tuple[int, UUID]]:
+    """Every group's tasks, one from each group in turn: the first of each, then the second."""
+    rounds = max((len(group.task_ids) for group in groups), default=0)
+    return [
+        (index, group.task_ids[n])
+        for n in range(rounds)
+        for index, group in enumerate(groups)
+        if n < len(group.task_ids)
+    ]
+
+
+def suits(group: Group, day: date, taken: set[date | None]) -> bool:
+    """Whether a group may have a task on a day: not before its start, and none of its
+    tasks there already. Re-planning never handles a fixed-day item."""
+    return (group.starts_on is None or group.starts_on <= day) and day not in taken
 
 
 def fewest_moves(

@@ -116,4 +116,4 @@ Spec [`plan-next-week`](plan-next-week.md). Nothing in the planner changed. A we
 
 ## Changed by #95 (2026-12-09)
 
-Spec [`replan`](replan.md), As built. `place` is unchanged and keeps to Monday to Sunday. Re-planning after a mid-week wrap-up goes through `place_with_leftover`, which first gives each empty day the wrap-up left one task (goals and items in turn), then calls `place` from Monday. `place_new_work` starts at the week's Monday, so new recurring work still never lands on a leftover day.
+Spec [`replan`](replan.md), As built. `place` is unchanged and keeps to Monday to Sunday. Re-planning after a mid-week wrap-up goes through `place_with_leftover`, which spreads all the goals' and items' tasks together, evenly, over the leftover days and the week, taking turns. `place_new_work` starts at the week's Monday, so new recurring work still never lands on a leftover day.

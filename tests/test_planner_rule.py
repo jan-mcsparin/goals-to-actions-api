@@ -246,18 +246,31 @@ WRAPPED_THU = MON - timedelta(days=4)
 LEFT_FRI, LEFT_SAT, LEFT_SUN = (MON - timedelta(days=n) for n in (3, 2, 1))
 
 
-def test_replan_puts_one_on_each_empty_leftover_day_in_turn_then_spreads_the_rest() -> None:
+def test_replan_spreads_everything_together_over_the_leftover_days_and_the_week() -> None:
     stretch = Group(ids(2, start=10))
     lifting = Group(ids(3, start=20))
     current = {
         task_id: MON + timedelta(days=n) for n, task_id in enumerate(ids(2, 10) + ids(3, 20))
     }
 
+    # Fri 13 to Sun 22 is ten days, so five tasks go every other day, from the lighter start
+    # (Tuesday holds one), the goal and the item taking turns.
     moves = replan(MON, LEFT_FRI, {TUE: 1}, [stretch, lifting], current)
     after = current | {move.task_id: move.to_day for move in moves}
 
-    assert sorted(after[t] for t in stretch.task_ids) == [LEFT_FRI, LEFT_SUN]
-    assert sorted(after[t] for t in lifting.task_ids) == [LEFT_SAT, MON, THU]
+    assert sorted(after[t] for t in stretch.task_ids) == [LEFT_SAT, WED]
+    assert sorted(after[t] for t in lifting.task_ids) == [MON, FRI, SUN]
+
+
+def test_replan_after_a_wrap_up_keeps_a_groups_tasks_on_different_days() -> None:
+    lifting = Group(ids(4))
+
+    moves = replan(MON, SAT, {}, [lifting], dict.fromkeys(ids(4)))
+    assert moves == [Shift(t, None, d) for t, d in zip(ids(4), [SAT, SUN], strict=False)]
+
+    after_wrap_up = replan(MON, LEFT_SUN, {}, [lifting], dict.fromkeys(ids(4)))
+    days = [move.to_day for move in after_wrap_up]
+    assert len(days) == len(set(days)) == 4
 
 
 def test_replan_leaves_a_leftover_day_that_already_holds_something() -> None:

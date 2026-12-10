@@ -1,5 +1,6 @@
 """Re-planning a week on request, and its undo (spec `replan`)."""
 
+import itertools
 from datetime import date
 from typing import Any
 from uuid import UUID, uuid4
@@ -335,13 +336,14 @@ def test_after_a_thursday_wrap_up_re_planning_reaches_the_leftover_days(
     sessions = placed["Lifting session"]
     assert len(sessions) == len(set(sessions)) == 3
     assert min(move["toDay"] for move in body["moves"]) >= first.isoformat()
-    # Each day the wrap-up left, from the first, gets one; the rest go from Monday.
-    on_days = [day for found in placed.values() for day in found if day is not None]
-    for n in range((NEXT_WEEK - first).days):
-        assert on_days.count(date.fromordinal(first.toordinal() + n)) == 1
-    assert all(day is not None and day >= first for day in placed["Stretch"])
-    assert len(set(placed["Stretch"])) == len(placed["Stretch"])
-    assert body["week"]["days"][0]["day"] == "2026-11-19"
+    # Spread together over the days the wrap-up left and the week after, about every other
+    # day: both get some, and no long stretch is empty.
+    spread_days = sorted(
+        day for title in ("Lifting session", "Stretch") for day in placed[title] if day is not None
+    )
+    assert len(spread_days) == len(set(spread_days)) == 5
+    assert spread_days[0] < NEXT_WEEK <= spread_days[-1]
+    assert all((b - a).days <= 3 for a, b in itertools.pairwise(spread_days))
 
 
 def test_after_a_wrap_up_the_weeks_counts_read_the_same_once_re_planned(

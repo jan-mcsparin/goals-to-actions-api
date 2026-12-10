@@ -7,6 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from pydantic import AfterValidator, Field
+from sqlalchemy.exc import IntegrityError
 
 from app import config
 from app.dependencies import CurrentDatabase
@@ -22,6 +23,8 @@ def e2e_on() -> None:
         raise NotFound
 
 
+NAME_TAKEN = "That name is taken"
+
 router = APIRouter(prefix="/e2e", dependencies=[Depends(e2e_on)], include_in_schema=False)
 
 
@@ -34,9 +37,7 @@ def not_an_id(name: str) -> str:
 class NewUser(ApiModel):
     """`add-user`'s rule for a name."""
 
-    name: Annotated[
-        str, Field(max_length=40, pattern=NAME.pattern), NoNul, AfterValidator(not_an_id)
-    ]
+    name: Annotated[str, Field(pattern=NAME.pattern), NoNul, AfterValidator(not_an_id)]
 
 
 class NewCode(ApiModel):
@@ -47,8 +48,12 @@ class NewCode(ApiModel):
 def add_test_user(
     body: NewUser, database: CurrentDatabase, moment: Annotated[datetime, Depends(clock)]
 ) -> NewCode:
-    """A new user and their first code, made at the request's moment."""
+    """A new user and their first code, made at the request's moment. Two requests for one
+    name at once both pass the first check; the unique name decides, and the loser is a 409."""
     if find_user(database, body.name) is not None:
-        raise NotAllowed("That name is taken")
-    _, code = add_user(database, body.name, moment)
+        raise NotAllowed(NAME_TAKEN)
+    try:
+        _, code = add_user(database, body.name, moment)
+    except IntegrityError:
+        raise NotAllowed(NAME_TAKEN) from None
     return NewCode(code=code)

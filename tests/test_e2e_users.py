@@ -10,6 +10,7 @@ from sqlalchemy import Connection, text
 
 from app import config
 from app.database import Database, get_database
+from app.e2e import routes as e2e_routes
 from app.main import app
 
 USERS = "/api/e2e/users"
@@ -75,6 +76,20 @@ def test_its_code_is_spent_after_ten_minutes(browser: TestClient) -> None:
 def test_a_taken_name_is_a_409(browser: TestClient, connection: Connection) -> None:
     name = a_name()
     make_user(browser, name)
+
+    response = browser.post(USERS, json={"name": name}, headers={"X-E2E-Now": MADE})
+
+    assert response.status_code == 409
+    assert users_named(connection, name) == 1
+
+
+@pytest.mark.usefixtures("e2e_on")
+def test_a_name_taken_between_the_check_and_the_write_is_a_409(
+    browser: TestClient, connection: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = a_name()
+    make_user(browser, name)
+    monkeypatch.setattr(e2e_routes, "find_user", lambda database, user: None)
 
     response = browser.post(USERS, json={"name": name}, headers={"X-E2E-Now": MADE})
 

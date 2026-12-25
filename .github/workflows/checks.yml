@@ -1,0 +1,95 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: 0.13.8
+  # The version in the header of the generated files in app/db/. Change both together.
+  SQLC_VERSION: 1.31.1
+  # The version the hosted database runs.
+  POSTGRES_IMAGE: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+
+jobs:
+  code:
+    name: Lint, format, types, generated queries
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - uses: sqlc-dev/setup-sqlc@bac53b7fb28c039a6c7f5736fd1e89744021bdd6 # v5.0.0
+        with:
+          sqlc-version: ${{ env.SQLC_VERSION }}
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Format
+        run: uv run ruff format --check .
+
+      - name: Types
+        run: uv run mypy
+
+      - name: Generated queries are up to date
+        run: sqlc diff
+
+  tests:
+    name: Migrations and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install
+        run: uv sync --locked
+
+      # bin/dbmate calls podman; the runner's Docker takes the same commands.
+      - name: Let bin/dbmate use Docker
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\nexec docker "$@"\n' > "$RUNNER_TEMP/bin/podman"
+          chmod +x "$RUNNER_TEMP/bin/podman"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Start Postgres
+        run: |
+          docker pull --quiet "$POSTGRES_IMAGE"
+          docker tag "$POSTGRES_IMAGE" postgres:18
+          podman compose up -d --wait
+
+      - name: Migrate from nothing
+        run: |
+          bin/dbmate up
+          bin/dbmate --test up
+
+      # The "Dumped" lines only name the Postgres version that wrote the file.
+      - name: db/schema.sql is up to date
+        run: git diff --exit-code -I '^-- Dumped' -- db/schema.sql
+
+      - name: Test
+        run: uv run pytest

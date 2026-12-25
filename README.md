@@ -134,4 +134,4 @@ uv run mypy                    # types
 uv run pytest                  # tests; the database tests need Postgres up and the test database migrated
 ```
 
-GitHub runs all four on every pull request and on `main` (`.github/workflows/checks.yml`), against a new Postgres migrated from nothing. It also fails if `db/schema.sql` or `app/db/` is out of date. When you upgrade sqlc, change its version there too.
+GitHub runs all four on every pull request and on `main` (`.github/workflows/checks.yml`), against a new Postgres migrated from nothing. It also fails if `db/schema.sql` or `app/db/` is out of date. When you upgrade sqlc, change its version and checksum there too.
